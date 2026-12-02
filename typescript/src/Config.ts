@@ -267,7 +267,9 @@ export function checkshape(shape: any): void {
 }
 
 function isMap(v: any): boolean {
-  return null != v && 'object' === typeof v && !Array.isArray(v)
+  if (null == v || 'object' !== typeof v || Array.isArray(v)) return false
+  const ctor = v.constructor
+  return !(ctor instanceof Function) || 'Object' === ctor.name
 }
 
 function clone(v: any): any {
