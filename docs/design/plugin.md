@@ -1298,8 +1298,9 @@ same, so an option a host builds in code, such as an HTTP agent or a
 logger, reaches the instance it configures with its methods. A map is
 the language's own map type: in JavaScript and TypeScript, a plain
 object, one whose constructor is `Object` or that has none, as struct
-decides it. The corpus is JSON and cannot hold such a value, so a port
-pins this in a test of its own.
+decides it; in Elixir a map that is not a struct, and in Clojure one
+that is not a record. The corpus is JSON and cannot hold such a value,
+so a port pins this in a test of its own.
 
 **`struct.merge` merges lists element-wise by index.** For option maps
 that is nearly always wrong: overlaying `["a"]` onto `["x","y","z"]`
