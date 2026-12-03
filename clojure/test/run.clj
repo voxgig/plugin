@@ -103,13 +103,33 @@
       ;; covers a fraction of it is the failure worth catching.
       (< entries 400) (conj (str "only " entries " corpus entries reachable")))))
 
+;; The corpus is JSON, so it cannot hold a value that is not data. A record
+;; is a value: kept as given, never merged into (section 9.4).
+(defrecord Agent [n])
+
+(defn- native []
+  (let [agent (->Agent 1)
+        out (p/resolve-options
+             {"ref" "acme"
+              "hostdefaults" {"agent" {"keep" true} "nest" {"a" 1} "conn" agent}
+              "doc" {"instance" {"acme" {"options" {"agent" agent
+                                                    "nest" {"agent" agent}
+                                                    "conn" {"a" 1}}}}}})]
+    (cond-> []
+      (not (identical? agent (get out "agent")))
+      (conj "native: a record over a map is not kept as given")
+      (not= {"a" 1 "agent" agent} (get out "nest"))
+      (conj "native: maps no longer merge around a record")
+      (not= {"a" 1} (get out "conn"))
+      (conj "native: a map over a record does not replace it"))))
+
 (defn -main [& _]
   (let [spec (corpus/corpus)
         all (subjects)
         state (reduce (fn [state [nm subs]] (run-section spec nm subs state))
                       {:failures [] :entries 0}
                       all)
-        failures (concat (:failures state) (coverage spec (:entries state)))]
+        failures (concat (:failures state) (coverage spec (:entries state)) (native))]
     (if (empty? failures)
       (do (println (str "clojure: " (:entries state) " corpus entries across "
                         (count all) " sections, all pass"))

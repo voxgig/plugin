@@ -122,8 +122,8 @@ corpusMatches expect actual present
         "__UNDEF__" -> not present
         "__NULL__" -> present && isNull actual
         s
-          | length s > 2 && head s == '/' && last s == '/' ->
-              isStr actual && regexLite (init (tail s)) (asStr actual)
+          | length s > 2 && take 1 s == "/" && last s == '/' ->
+              isStr actual && regexLite (init (drop 1 s)) (asStr actual)
           | otherwise -> structural
   | otherwise = structural
   where
