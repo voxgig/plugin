@@ -23,8 +23,8 @@ throughout because nothing in it can fail.
 
 ## GHC 9.4 and 9.10
 
-**This port builds clean under GHC 9.4.7 (base-4.17, ubuntu 24.04's
-`ghc` package) and 9.10.3 (base-4.20, ubuntu 26.04's).** Two `-Wall`
+**This port builds clean under GHC 9.4.7 (base-4.17, Ubuntu 24.04's
+`ghc` package) and 9.10.3 (base-4.20, Ubuntu 26.04's).** Two `-Wall`
 changes between them turn into `-Werror` failures, and the port avoids
 both:
 

@@ -22,7 +22,7 @@ pulled in.
 with `-Wall -Werror`. It uses neither `head` nor `tail`, which
 `-Wx-partial` rejects from 9.8, and it imports `foldl'` qualified,
 because base 4.20 also exports it from `Prelude`. CI builds it with the
-GHC from ubuntu's archive.
+GHC from Ubuntu's archive.
 
 ## Layout
 
