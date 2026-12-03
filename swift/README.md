@@ -11,7 +11,7 @@ make inspect   # swiftc --version
 make clean
 ```
 
-Swift 5.10 on Linux. **No `Package.swift` and no dependencies**: §16 permits
+Swift 5.10 or 6.4 on Linux. **No `Package.swift` and no dependencies**: §16 permits
 one runtime dependency and swift has no port of it, so `swiftc` is the whole
 build system — which also keeps `swift build` from wanting a network it does
 not need.

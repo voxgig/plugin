@@ -21,31 +21,31 @@ exactly when it can raise.** `checkname` is pure because it answers
 `Bool`; `parseRef` is `IO` because it raises. `Resolve` is pure
 throughout because nothing in it can fail.
 
-## GHC 9.4, and what a newer one would say
+## GHC 9.4 and 9.10
 
-**This port is written against GHC 9.4 (ubuntu 24.04's `ghc` package,
-9.4.7 / base-4.17), and it does not build clean on 9.8 or later.** Two
-`-Wall` changes since then turn into `-Werror` failures:
+**This port builds clean under GHC 9.4.7 (base-4.17, ubuntu 24.04's
+`ghc` package) and 9.10.3 (base-4.20, ubuntu 26.04's).** Two `-Wall`
+changes between them turn into `-Werror` failures, and the port avoids
+both:
 
 - **`-Wx-partial`** (in `-Wall` since 9.8) rejects `head` and `tail`.
-  Six sites: `Order.hs` 166 and 175, `Point.hs` 122, `Corpus.hs` 125-126.
-- **base-4.20 exports `foldl'` from `Prelude`**, so `Value.hs`'s
-  `import Data.List (sort, foldl')` becomes redundant under
-  `-Wunused-imports`.
+  `Order.hs` and `Point.hs` pattern-match instead, and `Corpus.hs`
+  takes `take 1` and `drop 1`.
+- **base-4.20 exports `foldl'` from `Prelude`**, so importing it from
+  `Data.List` by name is redundant under `-Wunused-imports` on 9.10
+  and required on 9.4. `Value.hs` imports `Data.List` qualified and
+  calls `L.foldl'`, which both accept.
 
-CI pins the compiler for exactly this reason, and it is not a
-belt-and-braces pin: **ubuntu-latest carries its own GHC under
-`/usr/local/.ghcup/bin`, ahead of `/usr/bin` on PATH**, so the workflow's
-`apt-get install ghc` installed a compiler that then went unused and the
-port was built by one several releases newer. The job puts a `ghc`
-symlink at the front of PATH to pin that one binary, and
-`make inspect-haskell` prints what it got.
+The gap closed when ubuntu-latest moved to 26.04, whose `ghc` package
+is 9.10.3: from then on, CI could prove the fix rather than assert it.
 
-Closing the gap is a real improvement and a small one — six pattern
-matches and one local fold — but it is not free to *verify*: nothing in
-this repo can compile it under 9.8+, so a fix would be asserted rather
-than checked. Do it in a change that also gives CI a modern GHC to prove
-it against.
+CI still pins the compiler, and it is not a belt-and-braces pin:
+**ubuntu-latest carries its own GHC under `/usr/local/.ghcup/bin`, ahead
+of `/usr/bin` on PATH**, so the workflow's `apt-get install ghc`
+installed a compiler that then went unused and the port was built by one
+several releases newer. The job puts a `ghc` symlink at the front of
+PATH to pin that one binary, and `make inspect-haskell` prints what it
+got.
 
 
 ## The mutability is on the instance, not inside the Value

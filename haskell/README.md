@@ -18,11 +18,11 @@ one runtime dependency, `voxgig/struct`, which has no Haskell port, so
 the boot libraries alone, which is the only way to be sure nothing was
 pulled in.
 
-**The port is written against GHC 9.4** (base 4.17), and it does not
-build clean on 9.8 or later: `-Wx-partial` joins `-Wall` there and
-rejects six uses of `head` and `tail`, and base 4.20 exports `foldl'`
-from `Prelude`, which makes one import redundant. Under `-Werror` both
-fail the build. CI pins the compiler for that reason.
+**The port builds clean under GHC 9.4 and 9.10** (base 4.17 and 4.20),
+with `-Wall -Werror`. It uses neither `head` nor `tail`, which
+`-Wx-partial` rejects from 9.8, and it imports `foldl'` qualified,
+because base 4.20 also exports it from `Prelude`. CI builds it with the
+GHC from ubuntu's archive.
 
 ## Layout
 
