@@ -13,16 +13,7 @@ a wrong status file is worse than none.**
 
 ## In flight
 
-**2026-12-03: a workflow patch waits in [`patch/`](../../patch/README.md).**
-`ubuntu-latest` became Ubuntu 26.04, and the `swift` lane fails there until
-the patch is applied: the Swift 5.10.1 archive it pins is the 22.04 build,
-which links with gold, and the 26.04 image has none. The patch fetches
-Swift 6.4.3 built for the runner's own release. It travels with
-voxgig/plugin#46, which also carries row 6.10 and the `haskell` half of
-the move, a source change that needed no workflow change (row 6.11).
-Apply it, then delete the folder.
-
-**Otherwise nothing. P6 is complete — six of six — and no port work remains on
+**Nothing. P6 is complete — six of six — and no port work remains on
 the plan.** `c`, `cpp`, `ocaml`, `haskell`, `zig` and `lean` all landed,
 so **twenty-three implementations pass all 591 corpus entries** and
 `make check` runs every one of them.
