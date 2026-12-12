@@ -1,0 +1,107 @@
+From 9aee79c66bf0fce09b15da8031b7f6b0be0491be Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 3 Dec 2026 12:17:22 +0000
+Subject: [PATCH] ci: build swift with the toolchain made for the runner's
+ Ubuntu
+
+ubuntu-latest became Ubuntu 26.04, and two lanes failed on it with no
+change to either port. This is the workflow half of the fix.
+
+swift: the pinned Swift 5.10.1 archive was the Ubuntu 22.04 build, which
+links with gold, and the 26.04 image has no gold:
+
+    clang-15: error: invalid linker name in argument '-fuse-ld=gold'
+
+swift.org builds each release once per Ubuntu release, so the step now
+reads the runner's release from /etc/os-release and fetches that build
+of Swift 6.4.3, the newest release, which has builds for 22.04, 24.04
+and 26.04. Its 26.04 build links with the system ld. A release swift.org
+has no build for fails at the download, naming the URL, rather than at a
+link deep in the suite.
+
+haskell needs no step change: 26.04's ghc package is 9.10.3, and the
+port's source now builds under it. The comments that named 24.04's
+toolchains as the ones the job gets now name 26.04's: ghc 9.10.3, ocaml
+5.4.0, gcc/g++ 15.2.0 and perl 5.40, from the lanes' `make inspect` on
+the 26.04 image and its archive. kotlin and scala are unchanged there,
+1.3.31 and 2.11.12, so their comments stand.
+
+Checked in an ubuntu:26.04 container, the swift step run verbatim, then
+`make build test inspect` in swift/:
+
+    swift: 19 files compile
+    swift: 591 corpus entries across 19 sections, all pass
+    Swift version 6.4.3 (swift-6.4.3-RELEASE)
+
+The 5.10.1 archive failed in the same container with the error above.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_0167vhgRnddZXZJm3gcM7pwk
+---
+ .github/workflows/ci.yml | 23 ++++++++++++++++-------
+ 1 file changed, 16 insertions(+), 7 deletions(-)
+
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+index cb4d224..299b9e7 100644
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -115,7 +115,7 @@ jobs:
+           python-version: '3.12'
+       # NO setup-ruby, setup-php, setup-perl, setup-rust OR setup-java STEP, for the same reason
+       # as go below: the ubuntu-latest image ships ruby 3.x, php 8.x and
+-      # perl 5.38, a rust toolchain, a JDK and a .NET SDK, none of those ports has a
++      # perl 5.40, a rust toolchain, a JDK and a .NET SDK, none of those ports has a
+       # dependency to fetch (rust's Cargo.toml has an EMPTY [dependencies],
+       # which is why `make test-rust` passes --offline), and an
+       # unpinned action would be the worse trade. Each port's `inspect`
+@@ -177,14 +177,21 @@ jobs:
+       # version - the same reason every action here is pinned to a SHA. The
+       # runtime libraries it needs come with it; the port has no package
+       # manifest and so nothing to resolve afterwards.
++      # swift.org builds that tarball once per Ubuntu release, and a build
++      # for an older release can fail on a newer one: 5.10.1's 22.04 build
++      # linked with gold, which 26.04 does not install, so the lane failed
++      # at its first link when ubuntu-latest moved. The step reads the
++      # runner's release and fetches the build made for it. A release
++      # swift.org has no build for fails at the download, naming the URL.
+       - if: matrix.port == 'swift'
+         run: |
++          release=$(. /etc/os-release && echo "$VERSION_ID")
+           curl -fsSL -o /tmp/swift.tar.gz \
+-            https://download.swift.org/swift-5.10.1-release/ubuntu2204/swift-5.10.1-RELEASE/swift-5.10.1-RELEASE-ubuntu22.04.tar.gz
++            "https://download.swift.org/swift-6.4.3-release/ubuntu${release//./}/swift-6.4.3-RELEASE/swift-6.4.3-RELEASE-ubuntu${release}.tar.gz"
+           sudo mkdir -p /opt/swift
+           sudo tar xzf /tmp/swift.tar.gz -C /opt/swift --strip-components=1
+           echo /opt/swift/usr/bin >> "$GITHUB_PATH"
+-      # c and cpp need NO STEP AT ALL: the image ships gcc/g++ 13.3.0,
++      # c and cpp need NO STEP AT ALL: the image ships gcc/g++ 15.2.0,
+       # both ports build with `cc`/`c++` and no library beyond libc, and
+       # `make inspect` prints the version each got.
+       #
+@@ -192,9 +199,9 @@ jobs:
+       # opam, for the reason every other apt line here gives: the port
+       # has nothing to resolve afterwards (haskell has no cabal file,
+       # ocaml no dune project), and an unpinned installer would be a
+-      # worse trade than a package that names itself. 24.04 carries ghc
+-      # 9.4.7 and ocaml 4.14.1, which is what these ports are written
+-      # against; `make inspect` prints what arrived.
++      # worse trade than a package that names itself. 26.04 carries ghc
++      # 9.10.3 and ocaml 5.4.0, and both ports also build under 24.04's
++      # ghc 9.4.7 and ocaml 4.14.1; `make inspect` prints what arrived.
+       # THE SHIM IS NOT OPTIONAL. ubuntu-latest already carries a GHC of
+       # its own under /usr/local/.ghcup/bin, and that directory precedes
+       # /usr/bin on PATH — so the apt package installed fine and then
+@@ -206,7 +213,9 @@ jobs:
+       # pins that ONE binary and shadows nothing else in the image;
+       # `make inspect-haskell` prints the version, which is what makes a
+       # surprise here visible rather than silent — as it was not, this
+-      # time, until CI said so.
++      # time, until CI said so. The port now builds under both, and the
++      # shim still matters: ghcup's GHC can be newer than any the port
++      # has been checked against.
+       - if: matrix.port == 'haskell'
+         run: |
+           sudo apt-get update && sudo apt-get install -y ghc
+-- 
+2.43.0
+

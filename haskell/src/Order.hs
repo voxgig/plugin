@@ -160,19 +160,19 @@ resolveOrder bindings pin = do
     -- Stable topological sort.
     topo ready acc = go ready indeg0 acc
       where
-        go [] _ out = out
         go rs indeg out =
-          let sorted = sortBy (\a b -> compare (rankKey a) (rankKey b)) rs
-              next = head sorted
-              nref = asStr (vget next "ref")
-              tos = vitems (vget edges nref)
-              (indeg', freed) = foldl release (indeg, []) tos
-              release (m, fs) tov =
-                let t = asStr tov
-                    d = asNum (vget m t) - 1
-                    m' = vset m t (VNum d)
-                in (m', if d == 0 then fs ++ [vget byref t] else fs)
-          in go (tail sorted ++ freed) indeg' (out ++ [nref])
+          case sortBy (\a b -> compare (rankKey a) (rankKey b)) rs of
+            [] -> out
+            (next : rest) ->
+              let nref = asStr (vget next "ref")
+                  tos = vitems (vget edges nref)
+                  (indeg', freed) = foldl release (indeg, []) tos
+                  release (m, fs) tov =
+                    let t = asStr tov
+                        d = asNum (vget m t) - 1
+                        m' = vset m t (VNum d)
+                    in (m', if d == 0 then fs ++ [vget byref t] else fs)
+              in go (rest ++ freed) indeg' (out ++ [nref])
 
 joinArrow :: [String] -> String
 joinArrow [] = ""

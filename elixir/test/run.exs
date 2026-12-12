@@ -30,7 +30,7 @@ defmodule Run do
         run_section(spec, name, subjects, failures, entries)
       end)
 
-    failures = failures ++ coverage(spec, entries)
+    failures = failures ++ coverage(spec, entries) ++ native()
     report(failures, entries, length(sections()))
   end
 
@@ -127,6 +127,29 @@ defmodule Run do
     # A floor, not a fixture: the corpus grows, and a run that suddenly
     # covers a fraction of it is the failure worth catching.
     |> add(entries < 400, "only #{entries} corpus entries reachable")
+  end
+
+  # The corpus is JSON, so it cannot hold a value that is not data. A
+  # struct is a value: kept as given, never merged into (section 9.4).
+  defp native do
+    day = ~D[2026-01-01]
+    uri = URI.parse("https://example.com/a")
+
+    out =
+      Plugin.resolve_options(%{
+        "ref" => "acme",
+        "hostdefaults" => %{"day" => %{"keep" => true}, "nest" => %{"a" => 1}, "conn" => uri},
+        "doc" => %{
+          "instance" => %{
+            "acme" => %{"options" => %{"day" => day, "nest" => %{"uri" => uri}, "conn" => %{"a" => 1}}}
+          }
+        }
+      })
+
+    []
+    |> add(day != out["day"], "native: a struct over a map is not kept as given")
+    |> add(%{"a" => 1, "uri" => uri} != out["nest"], "native: maps no longer merge around a struct")
+    |> add(%{"a" => 1} != out["conn"], "native: a map over a struct does not replace it")
   end
 
   defp add(list, true, message), do: list ++ [message]

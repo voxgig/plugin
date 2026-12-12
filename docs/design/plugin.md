@@ -1291,6 +1291,17 @@ definition's option shape — the same pair sdkgen's `makeOptions`
 already uses, so an sdkgen feature's option shape is a plugin option
 shape unchanged.
 
+**A value that is not a map or a list is a value, at any depth.**
+struct's `merge` keeps a class instance, a `Date` or a function as
+given: it neither copies one nor merges into one. The library does the
+same, so an option a host builds in code, such as an HTTP agent or a
+logger, reaches the instance it configures with its methods. A map is
+the language's own map type: in JavaScript and TypeScript, a plain
+object, one whose constructor is `Object` or that has none, as struct
+decides it; in Elixir a map that is not a struct, and in Clojure one
+that is not a record. The corpus is JSON and cannot hold such a value,
+so a port pins this in a test of its own.
+
 **`struct.merge` merges lists element-wise by index.** For option maps
 that is nearly always wrong: overlaying `["a"]` onto `["x","y","z"]`
 yields `["a","y","z"]`, not `["a"]`. Station hit exactly this and

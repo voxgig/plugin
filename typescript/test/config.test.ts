@@ -31,3 +31,27 @@ for (const g of Object.keys(groups)) {
     Assert.deepEqual(fails, [], fails.join('\n'))
   })
 }
+
+// The corpus is JSON, so it cannot hold a value that is not data.
+test('config: a value that is not a map or a list is kept as given', () => {
+  class Agent { n = 1; hello(): string { return 'hi' } }
+  const agent = new Agent()
+  const when = new Date(0)
+  const fn = (): number => 1
+  const bare = Object.create(null)
+  bare.x = 1
+  const nest = { agent, b: bare }
+  const out = resolveoptions({
+    ref: 'acme',
+    hostdefaults: { agent: { keep: true }, nest: { a: 1 }, conn: agent },
+    doc: { instance: { acme: { options: { agent, when, fn, nest, conn: { a: 1 } } } } },
+  })
+  Assert.ok(agent === out.agent, 'an instance replaces a map below it')
+  Assert.ok(when === out.when && fn === out.fn)
+  Assert.ok(agent === out.nest.agent, 'an instance inside a merged map')
+  Assert.strictEqual(out.nest.a, 1, 'maps still merge deeply')
+  Assert.ok(nest !== out.nest && bare !== out.nest.b, 'maps are still copied')
+  Assert.strictEqual(out.nest.b.x, 1, 'an object with no prototype is a map')
+  Assert.deepStrictEqual(out.conn, { a: 1 }, 'a map replaces an instance below it')
+  Assert.strictEqual(out.agent.hello(), 'hi')
+})

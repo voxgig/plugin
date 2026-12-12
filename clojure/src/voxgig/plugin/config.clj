@@ -169,10 +169,12 @@
 
 (declare merge-one)
 
+(defn- plain-map? [v] (and (map? v) (not (record? v))))
+
 (defn- deep-to
   "Merge N levels below this key, replace below that."
   [base over n]
-  (if (or (<= n 0) (not (and (map? base) (map? over))))
+  (if (or (<= n 0) (not (and (plain-map? base) (plain-map? over))))
     over
     (reduce (fn [acc k] (assoc acc k (deep-to (t/get acc k) (t/get over k) (dec n))))
             base
@@ -186,7 +188,7 @@
   [base over shape]
   (cond
     (nil? over) base
-    (not (and (map? base) (map? over))) over
+    (not (and (plain-map? base) (plain-map? over))) over
     :else
     (reduce
      (fn [acc k]
@@ -205,7 +207,7 @@
            ;; is nearly always wrong - ["a"] over ["x","y","z"] yielding
            ;; ["a","y","z"] is the defect station hit on
            ;; secrets.providers.
-           :else (assoc acc k (if (and (map? b) (map? o)) (merge-one b o nil) o)))))
+           :else (assoc acc k (if (and (plain-map? b) (plain-map? o)) (merge-one b o nil) o)))))
      base
      (t/sorted-keys over))))
 

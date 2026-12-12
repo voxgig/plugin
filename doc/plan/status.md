@@ -13,7 +13,16 @@ a wrong status file is worse than none.**
 
 ## In flight
 
-**Nothing. P6 is complete — six of six — and no port work remains on
+**2026-12-03: a workflow patch waits in [`patch/`](../../patch/README.md).**
+`ubuntu-latest` became Ubuntu 26.04, and the `swift` lane fails there until
+the patch is applied: the Swift 5.10.1 archive it pins is the 22.04 build,
+which links with gold, and the 26.04 image has none. The patch fetches
+Swift 6.4.3 built for the runner's own release. It travels with
+voxgig/plugin#46, which also carries row 6.10 and the `haskell` half of
+the move, a source change that needed no workflow change (row 6.11).
+Apply it, then delete the folder.
+
+**Otherwise nothing. P6 is complete — six of six — and no port work remains on
 the plan.** `c`, `cpp`, `ocaml`, `haskell`, `zig` and `lean` all landed,
 so **twenty-three implementations pass all 591 corpus entries** and
 `make check` runs every one of them.
@@ -159,8 +168,9 @@ deliberate, and it makes P3 a move rather than a rewrite.
 exists and passes; see above.
 
 **If a new port is ever added**, the toolchain notes are worth keeping:
-gcc/g++ 13.3.0 ship in the image; **ghc 9.4.7 and ocaml 4.14.1 come
-from apt**; **zig 0.13.0 from a ziglang.org tarball**; **lean 4.32.1
+gcc/g++ 15.2.0 ship in the 26.04 image; **ghc 9.10.3 and ocaml 5.4.0
+come from apt** (24.04's were 9.4.7 and 4.14.1, and both ports build
+under either); **zig 0.13.0 from a ziglang.org tarball**; **lean 4.32.1
 from a pinned GitHub *release asset*** — release assets download fine
 through the proxy, while `api.github.com` answers 403, so a
 version-discovery call fails where the asset URL does not. Read the six

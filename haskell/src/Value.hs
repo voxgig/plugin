@@ -31,7 +31,8 @@ module Value
   ) where
 
 import Data.Char (chr, digitToInt, isHexDigit, ord)
-import Data.List (sort, foldl')
+import Data.List (sort)
+import qualified Data.List as L
 import Numeric (showHex)
 
 data Value
@@ -271,7 +272,7 @@ pString _ = Left "expected a string"
 
 hex4 :: String -> Either String (Int, String)
 hex4 s
-  | length h == 4 && all isHexDigit h = Right (foldl' (\a c -> a * 16 + digitToInt c) 0 h, drop 4 s)
+  | length h == 4 && all isHexDigit h = Right (L.foldl' (\a c -> a * 16 + digitToInt c) 0 h, drop 4 s)
   | otherwise = Left "bad \\u escape"
   where
     h = take 4 s

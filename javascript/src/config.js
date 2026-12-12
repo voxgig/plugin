@@ -304,7 +304,9 @@ function checkshape(shape) {
 }
 
 function isMap(v) {
-  return null != v && 'object' === typeof v && !Array.isArray(v)
+  if (null == v || 'object' !== typeof v || Array.isArray(v)) return false
+  const ctor = v.constructor
+  return !(ctor instanceof Function) || 'Object' === ctor.name
 }
 
 function clone(v) {
