@@ -24,8 +24,8 @@ States: `NOT STARTED`, `IN PROGRESS` (a PR is open), `DONE` (merged),
 | **C1** | plugin | station | `ref` and `config` corpus sections, as pure data | **before station Stage 2** — earlier than P1's exit | **DONE** | voxgig/plugin#7 — `ref` 97 entries, `config` 86, both pure. Delivered ahead of station Stage 2, which was the point. |
 | **C2** | plugin | station | `lifecycle` and `order` corpus sections **plus** the draft language-neutral driver contract in `DOCS.md` (§15.2 — probes, command vocabulary, canonical observable) | before P1's exit | **DONE** | voxgig/plugin#7 — 53 entries + `DOCS.md` §4, landed together because a driver section without its contract is not shippable. |
 | **C3** | station | plugin | a working Stages 2–**3b** implementation to extract from, and its own suites as the bar | before plugin P3 | **DONE** | voxgig/station#9 — Stages 2, 3 and 3b, 11/11 ports green — merged as `f7656aa`; review follow-ups in voxgig/station#10 (`2036cd6`). **P3 is unblocked.** |
-| **C4a** | station | plugin | conformance on the pure sections: station runs C1's `ref` and `config` against its own implementation and reports divergence as a plugin issue rather than absorbing it | **continuous** from Stage 2 | NOT STARTED | — the wiring is in flight: station is landing a plugin-corpus conformance suite in its own test suite (2026-08-24). This row turns `DONE` when that suite merges and runs in station's CI. |
-| **C4b** | station | plugin | the same for C2's `lifecycle` and `order` | **continuous** from Stage 3b | NOT STARTED | — same wiring, same suite (2026-08-24); station's `feature.test.ts` already holds its resolver to plugin's `order` semantics by construction, but that is not the corpus running. |
+| **C4a** | station | plugin | conformance on the pure sections: station runs C1's `ref` and `config` against its own implementation and reports divergence as a plugin issue rather than absorbing it | **continuous** from Stage 2 | **DONE** | voxgig/station#11, merged 2026-08-24 as `9716acd`; the suite is `32cd102` (2026-08-24): `typescript/test/c4-plugin.test.ts`, with its driver in `typescript/test/c4/`. Station's `.github/workflows/build.yml` checks voxgig/plugin out beside station and sets `STATION_REQUIRE_C4`, so a missing checkout fails the lane instead of skipping it. `ref` runs 85 of its 101 entries; `ref/parse` (16) is skipped, since station has no (name, tag) pair builder. `config` runs 31 of 92; each skipped group or entry carries its reason in the suite's skip manifest (the array form, reserved refs, `$MERGE` shapes, and the per-key option merges station's §2.5 does not share). Running `ref` made station adopt the joint ref grammar, which emptied its divergence manifest; it has held zero rows since. |
+| **C4b** | station | plugin | the same for C2's `lifecycle` and `order` | **continuous** from Stage 3b | **DONE** | Same suite, same commit. `order` runs 28 of its 30 entries: `order/pinorder` and `order/pin@2` are skipped, since station pins one name, innermost. **`lifecycle` runs none of its 49**: all fourteen groups are skipped, because station's SDK instances have no lifecycle of plugin's kind and it cannot unload one (station's `docs/design/station-plugin-adoption.md` §3.4). The suite fails on a group that is neither mapped nor skipped, so a group added here cannot go unrun unnoticed. Whole suite: `144 pass, 0 pinned divergences, 128 skipped`, in station CI run 43023139038 (2026-11-11, plugin `8605cdc`) and again in run 49608262055 on station `main` at `216eaa9` (2026-12-15, plugin `2202a61`). |
 
 
 ## What each row is actually for
@@ -57,14 +57,36 @@ become runnable at different moments, but the real point is that
 **nothing fails when a team stops running another repo's corpus.** The
 mitigation is not diligence: it is making plugin's corpus part of
 station's own CI from Stage 2, so drift is red rather than unnoticed.
-Until that wiring exists, C4 is an intention with a row.
+That wiring has been in station's CI since 2026-08-24, and it is
+required there, not optional: the `typescript` lane sets
+`STATION_REQUIRE_C4`, and a missing plugin checkout fails it. Only the
+`typescript` port runs C4.
+
+**What C4 proves has changed since it landed.** Station's owner ruled
+on 2026-11-11 that station takes this library as a dependency
+(station `D-2026-11-11-4`, worked as station's W8). Since W8.2
+(voxgig/station#120, merged 2026-12-02) and W8.7 (voxgig/station#168,
+2026-12-15), station's `typescript` port takes its ref grammar, feature
+order and option ladder from `@voxgig/plugin`, so C4 now asks whether
+station drives the library correctly rather than whether a second
+implementation agrees with it. Its skip manifest did not change.
+Station's CI still checks out plugin's `main` unpinned; station's
+`docs/plan/patch/plugin-ci-pin.patch`, waiting on `main` for an owner
+to apply, pins the checkout to `typescript/v0.3.0`, the release the
+port installs.
 
 
 ## Standing note
 
 The build-natively decision — station implements plugin's semantics in
-its own ports rather than depending on the library — is what makes
-these four the entire contract. It also makes them the only thing
-preventing the drift that decision buys. A `DONE` on C1 and C2 with
-C4 still `NOT STARTED` is the shape of two repos agreeing on paper and
-diverging in code.
+its own ports rather than depending on the library — is what made these
+four the entire contract, and the only thing preventing the drift that
+decision bought. All four are now `DONE`.
+
+That decision has since been reversed. Station takes the library as a
+dependency, port by port and canonical first (station
+`D-2026-11-11-4`, workstream W8; register item 5.2). `typescript` and
+`go` have crossed (W8.2, W8.7 and W8.3). A port on the library shares
+its code instead of copying its semantics, so there C4 checks station's
+adapters around it. The ports still on native code are where drift can
+hide, and none of them runs C4: only `typescript` does.
