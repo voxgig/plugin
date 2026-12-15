@@ -1,6 +1,7 @@
 # Status — where the next session starts
 
-Live snapshot, **2026-09-16**. The register in
+Live snapshot, **2026-09-16**, with what it says about station (C4,
+item 5.2 and what P3.1 now is) corrected on **2026-12-15**. The register in
 [`progress.md`](progress.md) is the per-item authority,
 [`contracts.md`](contracts.md) tracks what is owed across repos, and
 [`handover.md`](handover.md) is the durable record. This file says what
@@ -140,20 +141,16 @@ nothing was in flight.
 
 ## Pick this up first
 
-**P3.1 — it is runnable now.** C3 merged (voxgig/station#9, `f7656aa`),
-so the extraction has a working station to run against. Its acceptance
-bar is station's own integration test, and the three stages that bar
-needs are implemented and on station `main`: twenty-plus declared
-instances with none constructed at `open()` (Stage 3), two instances of
-one api with distinct placeholders (Stage 2), and a fleet-wide feature
-default reaching an instance that never mentions it (Stage 3b).
-
-What P3 extracts already exists in the shape it needs to be in:
-station's `typescript/src/feature.ts` carries the constraint-and-band
-resolver **written to plugin's §7 semantics** — constraints beating
-bands, vacuous satisfaction of an absent name, ties by declaration
-position rather than alphabet, and the innermost pin. That was
-deliberate, and it makes P3 a move rather than a rewrite.
+**P3.1 — the first step of station's adoption, and half done.** Item
+5.2 is answered: station takes this library as a dependency, port by
+port and canonical first (station `D-2026-11-11-4`, workstream W8), so
+P3.1 is no longer a proof for later. Station's W8.1 ran its ref, config
+and order half: plugin's ref grammar, order resolver and option ladder
+replaced station's own in the `typescript` port with every suite
+unchanged (voxgig/station#118). W8.2 and W8.7 merged that in
+`typescript`, and W8.3 in `go`. What is left is the other half: run
+`FeatureHost` against a generated SDK, which item 3.2 handed to 3.1
+and nothing in station exercises.
 
 **P3.1 is the only track left with work in it.** Every port on the plan
 exists and passes; see above.
@@ -196,16 +193,29 @@ The corpus carries both grammars until those five cross; see station
 
 ## Blocked on a human
 
-**Two decisions**, neither the implementer's to make, and each has a row in [`progress.md`](progress.md) — this
-table is the summary, that file is the authority. Neither blocks P1.
+**One decision**, not the implementer's to make, with a row in [`progress.md`](progress.md) — this
+table is the summary, that file is the authority. It does not block P1.
 
 | Decision | Register row | Gates |
 |---|---|---|
-| **Does station take the library as a dependency?** | 5.2 | Only whether station's ports later *replace* their native implementation, and the +800-lines-per-port trade. Deferred to P5 by design and **non-blocking** for the native rollout. |
 | **Does sdkgen adopt plugin?** (§17.2) | 6.2 | Nested hosts natively, `transport`'s deletion, the seventeen-model change. Uncommitted. If it never adopts, station is a sixteen-language library carrying a generic abstraction for a single consumer — the risk that invalidates the plan rather than delaying it. |
 
 
 ## Recently settled
+
+- **Station takes the library as a dependency** (register 5.2). Its
+  owner ruled so on 2026-11-11, against station's plan's recommendation
+  to defer: station `D-2026-11-11-4`, worked as station's W8, which
+  started with a design note (W8.1). `typescript` and `go` now run on
+  the library. It makes P3.1 the first step of the adoption, above.
+
+- **C4 is discharged, and has been since 2026-08-24.** Station's
+  `typescript/test/c4-plugin.test.ts` runs plugin's `ref`, `config`,
+  `lifecycle` and `order` sections in station's CI (voxgig/station#11),
+  and reports `144 pass, 0 pinned divergences, 128 skipped`. All 49
+  `lifecycle` entries are among the skipped, since station's instances
+  have no lifecycle of plugin's kind. See
+  [`contracts.md`](contracts.md).
 
 - **"Can a plugin expose a programmatic API?" is answered, and the
   answer needed no code.** It is §11's exports: `inst.export(key, value)`
