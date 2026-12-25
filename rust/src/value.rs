@@ -151,7 +151,9 @@ impl Value {
             Value::Null => out.push_str("null"),
             Value::Bool(b) => out.push_str(if *b { "true" } else { "false" }),
             Value::Num(n) => {
-                if n.fract() == 0.0 && n.is_finite() && n.abs() < 1e15 {
+                if !n.is_finite() {
+                    out.push_str("null");
+                } else if n.fract() == 0.0 && n.abs() < 1e15 {
                     let _ = write!(out, "{}", *n as i64);
                 } else {
                     let _ = write!(out, "{}", n);
@@ -236,7 +238,8 @@ fn parse_value(b: &[char], at: &mut usize) -> Result<Value, String> {
         't' => lit(b, at, "true", Value::Bool(true)),
         'f' => lit(b, at, "false", Value::Bool(false)),
         'n' => lit(b, at, "null", Value::Null),
-        _ => parse_number(b, at),
+        '-' | '0'..='9' => parse_number(b, at),
+        c => Err(format!("unexpected character {:?} at {}", c, at)),
     }
 }
 
@@ -381,22 +384,52 @@ fn parse_string(b: &[char], at: &mut usize) -> Result<String, String> {
                     _ => return Err(format!("bad escape at {}", at)),
                 }
             }
+            c if c < '\u{20}' => {
+                return Err(format!("control character in a string at {}", *at - 1));
+            }
             c => out.push(c),
         }
     }
     Err("unterminated string".to_string())
 }
 
+fn digits(b: &[char], at: &mut usize) -> bool {
+    let from = *at;
+    while *at < b.len() && b[*at].is_ascii_digit() {
+        *at += 1;
+    }
+    from < *at
+}
+
+/// JSON's grammar, which is narrower than `f64`'s: that one also takes
+/// `01`, `+1`, `1.` and `.5`, and an environment value that is not JSON
+/// stays the text it was (§9.5).
 fn parse_number(b: &[char], at: &mut usize) -> Result<Value, String> {
     let start = *at;
     if *at < b.len() && '-' == b[*at] {
         *at += 1;
     }
-    while *at < b.len() && (b[*at].is_ascii_digit() || matches!(b[*at], '.' | 'e' | 'E' | '+' | '-'))
-    {
+    let mut ok = if *at < b.len() && '0' == b[*at] {
         *at += 1;
+        true
+    } else {
+        digits(b, at)
+    };
+    if ok && *at < b.len() && '.' == b[*at] {
+        *at += 1;
+        ok = digits(b, at);
+    }
+    if ok && *at < b.len() && matches!(b[*at], 'e' | 'E') {
+        *at += 1;
+        if *at < b.len() && matches!(b[*at], '+' | '-') {
+            *at += 1;
+        }
+        ok = digits(b, at);
     }
     let text: String = b[start..*at].iter().collect();
+    if !ok {
+        return Err(format!("bad number {:?} at {}", text, start));
+    }
     text.parse::<f64>()
         .map(Value::Num)
         .map_err(|_| format!("bad number {:?} at {}", text, start))
