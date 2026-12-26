@@ -130,6 +130,25 @@ try runSection(spec, "config") { group in
     return nil
 }
 
+// JSON libraries differ on a lone surrogate, so the corpus holds none and the
+// reader is asked here.
+for (escaped, want) in [
+    ("\\ud83d\\ude00", "\u{1F600}"),
+    ("\\ud83d", "\u{FFFD}"),
+    ("\\ude00", "\u{FFFD}"),
+    ("\\ud83d\\n", "\u{FFFD}\n"),
+    ("\\ud83d\\u0041", "\u{FFFD}A"),
+    ("\\ud83dA", "\u{FFFD}A"),
+    ("\\ud83d\\ud83d\\ude00", "\u{FFFD}\u{1F600}"),
+    ("\\ud83d\\u00", "refused"),
+] {
+    let text = "\"" + escaped + "\""
+    let got = (try? Json.parse(text))?.asString ?? "refused"
+    if want != got {
+        failures.append("json: \(text) is read as \(got), want \(want)")
+    }
+}
+
 for name in driverSections {
     try runSection(spec, name) { _ in { try Driver.drive($0.at("in").items) } }
 }

@@ -86,6 +86,33 @@ let graphsubject = function
    enough, which is why C2 shipped both together. *)
 let driversubject _ = Some (fun e -> Driver.drive (V.get e "in"))
 
+(* --- json: an escaped surrogate, paired or alone -------------------- *)
+
+(* JSON libraries differ on a lone half, so the corpus holds none and the
+   reader is asked here. *)
+let surrogates (t : Corpus.tally) =
+  List.iter
+    (fun (escaped, want) ->
+      let text = "\"" ^ escaped ^ "\"" in
+      let got =
+        match V.parse text with
+        | read -> V.as_str read
+        | exception V.Parse_error _ -> "refused"
+      in
+      if want <> got then begin
+        t.Corpus.failures <- t.Corpus.failures + 1;
+        print_endline
+          (Printf.sprintf "json: %s is read as %s, want %s" text got want)
+      end)
+    [ ("\\ud83d\\ude00", "\u{1F600}");
+      ("\\ud83d", "\u{FFFD}");
+      ("\\ude00", "\u{FFFD}");
+      ("\\ud83d\\n", "\u{FFFD}\n");
+      ("\\ud83d\\u0041", "\u{FFFD}A");
+      ("\\ud83dA", "\u{FFFD}A");
+      ("\\ud83d\\ud83d\\ude00", "\u{FFFD}\u{1F600}");
+      ("\\ud83d\\u00", "refused") ]
+
 (* The sections driven by a direct function call. *)
 let pure =
   [ "ref"; "version"; "capability"; "resolve"; "env"; "config"; "graph" ]
@@ -148,6 +175,7 @@ let () =
   Corpus.runsection t "env" envsubject;
   Corpus.runsection t "config" configsubject;
   Corpus.runsection t "graph" graphsubject;
+  surrogates t;
 
   List.iter (fun s -> Corpus.runsection t s driversubject) driver;
 

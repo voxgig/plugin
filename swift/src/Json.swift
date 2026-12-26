@@ -136,20 +136,7 @@ public enum Json {
                     case "r": out.append("\r")
                     case "b": out.append(Unicode.Scalar(8))
                     case "f": out.append(Unicode.Scalar(12))
-                    case "u":
-                        var code: UInt32 = 0
-                        for k in 1 ... 4 {
-                            guard at + k < chars.count,
-                                  let digit = chars[at + k].hexDigitValue else {
-                                throw PluginError("plugin_json", "bad \\u escape", [:])
-                            }
-                            code = code * 16 + UInt32(digit)
-                        }
-                        guard let scalar = Unicode.Scalar(code) else {
-                            throw PluginError("plugin_json", "bad \\u escape", [:])
-                        }
-                        out.append(scalar)
-                        at += 4
+                    case "u": out.append(try unicode())
                     default: out.append(chars[at])
                     }
                     at += 1
@@ -158,6 +145,35 @@ public enum Json {
                 out.append(c)
                 at += 1
             }
+        }
+
+        /// The rest of a `\u` escape as one scalar, with `at` left on its last
+        /// digit. A high surrogate joins the low one escaped after it; a half on
+        /// its own is U+FFFD.
+        mutating func unicode() throws -> Unicode.Scalar {
+            guard var code = hexunit(at + 1) else {
+                throw PluginError("plugin_json", "bad \\u escape", [:])
+            }
+            at += 4
+
+            if 0xD800 <= code, 0xDBFF >= code, at + 2 < chars.count,
+               chars[at + 1] == "\\", chars[at + 2] == "u",
+               let low = hexunit(at + 3), 0xDC00 <= low, 0xDFFF >= low {
+                at += 6
+                code = 0x10000 + (code - 0xD800) * 0x400 + (low - 0xDC00)
+            }
+            return Unicode.Scalar(code) ?? "\u{FFFD}"
+        }
+
+        /// Four hex digits as one UTF-16 code unit.
+        func hexunit(_ from: Int) -> UInt32? {
+            guard from + 4 <= chars.count else { return nil }
+            var code: UInt32 = 0
+            for c in chars[from ..< from + 4] {
+                guard let digit = c.hexDigitValue else { return nil }
+                code = code * 16 + UInt32(digit)
+            }
+            return code
         }
 
         mutating func number() throws -> Value {

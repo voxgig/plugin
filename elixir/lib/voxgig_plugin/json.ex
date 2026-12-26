@@ -83,8 +83,8 @@ defmodule Voxgig.Plugin.Json do
   defp chars("\\u" <> <<hex::binary-size(4), rest::binary>>, acc) do
     code = String.to_integer(hex, 16)
 
-    # A surrogate PAIR is two escapes, and elixir strings are UTF-8 - so
-    # the halves are joined here rather than appended as they arrive.
+    # A high surrogate joins the low one escaped after it; a half on its
+    # own is U+FFFD.
     case {code, rest} do
       {c, "\\u" <> <<low::binary-size(4), more::binary>>} when c >= 0xD800 and c < 0xDC00 ->
         lowcode = String.to_integer(low, 16)
@@ -93,8 +93,11 @@ defmodule Voxgig.Plugin.Json do
           joined = 0x10000 + (c - 0xD800) * 0x400 + (lowcode - 0xDC00)
           chars(more, [<<joined::utf8>> | acc])
         else
-          chars(rest, [<<c::utf8>> | acc])
+          chars(rest, [<<0xFFFD::utf8>> | acc])
         end
+
+      {c, _} when c >= 0xD800 and c < 0xE000 ->
+        chars(rest, [<<0xFFFD::utf8>> | acc])
 
       _ ->
         chars(rest, [<<code::utf8>> | acc])

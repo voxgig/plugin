@@ -54,8 +54,8 @@ local function parsestring(s, at)
         at = at + 4
         local code = tonumber(hex, 16)
         if nil == code then error('bad \\u escape at ' .. at, 0) end
-        -- A surrogate PAIR is two escapes; lua 5.4's utf8.char takes the
-        -- joined code point, so the pair is joined here.
+        -- A high surrogate joins the low one escaped after it; a half on
+        -- its own is U+FFFD.
         if 0xD800 <= code and code < 0xDC00 and '\\u' == s:sub(at, at + 1) then
           local low = tonumber(s:sub(at + 2, at + 5), 16)
           if nil ~= low and 0xDC00 <= low and low < 0xE000 then
@@ -63,6 +63,7 @@ local function parsestring(s, at)
             code = 0x10000 + (code - 0xD800) * 0x400 + (low - 0xDC00)
           end
         end
+        if 0xD800 <= code and code < 0xE000 then code = 0xFFFD end
         out[#out + 1] = utf8.char(code)
       else
         error('bad escape at ' .. at, 0)

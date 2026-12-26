@@ -30,7 +30,7 @@ defmodule Run do
         run_section(spec, name, subjects, failures, entries)
       end)
 
-    failures = failures ++ coverage(spec, entries) ++ native()
+    failures = failures ++ coverage(spec, entries) ++ native() ++ surrogates()
     report(failures, entries, length(sections()))
   end
 
@@ -150,6 +150,32 @@ defmodule Run do
     |> add(day != out["day"], "native: a struct over a map is not kept as given")
     |> add(%{"a" => 1, "uri" => uri} != out["nest"], "native: maps no longer merge around a struct")
     |> add(%{"a" => 1} != out["conn"], "native: a map over a struct does not replace it")
+  end
+
+  # JSON libraries differ on a lone half, so the corpus holds none and the
+  # reader is asked here.
+  defp surrogates do
+    cases = [
+      {~S(\ud83d\ude00), "\u{1F600}"},
+      {~S(\ud83d), "\uFFFD"},
+      {~S(\ude00), "\uFFFD"},
+      {~S(\ud83d\n), "\uFFFD\n"},
+      {~S(\ud83d\u0041), "\uFFFDA"},
+      {~S(\ud83dA), "\uFFFDA"},
+      {~S(\ud83d\ud83d\ude00), "\uFFFD\u{1F600}"}
+    ]
+
+    Enum.reduce(cases, [], fn {escaped, want}, list ->
+      text = ~s("#{escaped}")
+      got = read(text)
+      add(list, want != got, "json: #{text} is read as #{got}, want #{want}")
+    end)
+  end
+
+  defp read(text) do
+    Plugin.Json.parse(text)
+  rescue
+    ArgumentError -> "refused"
   end
 
   defp add(list, true, message), do: list ++ [message]

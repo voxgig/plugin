@@ -432,9 +432,7 @@ static bool lit(Parser *p, const char *word) {
   return false;
 }
 
-/* One UTF-16 code unit as UTF-8, surrogate pairs included — the corpus
- * is ASCII today, and a parser that mangles the first non-ASCII string
- * anyone adds is a trap rather than a simplification. */
+/* One code point as UTF-8. */
 static void pututf8(Buf *b, unsigned int cp) {
   if (0x80 > cp) {
     bufputc(b, (char)cp);
@@ -472,6 +470,23 @@ static int hex4(Parser *p) {
   return out;
 }
 
+/* The rest of a \u escape as one code point, or -1. A high surrogate joins
+ * the low one escaped after it; a half on its own is U+FFFD. */
+static int unicode(Parser *p) {
+  int cp = hex4(p);
+  if (0xD800 > cp || 0xDFFF < cp) return cp;
+
+  size_t after = p->i;
+  if (0xDBFF >= cp && lit(p, "\\u")) {
+    int lo = hex4(p);
+    if (0xDC00 <= lo && 0xDFFF >= lo) {
+      return 0x10000 + (cp - 0xD800) * 0x400 + (lo - 0xDC00);
+    }
+  }
+  p->i = after;
+  return 0xFFFD;
+}
+
 static const char *parsestr(Parser *p) {
   if (p->i >= p->n || '"' != p->s[p->i]) { p->err = "expected string"; return NULL; }
   p->i++;
@@ -494,17 +509,9 @@ static const char *parsestr(Parser *p) {
         case 'b': bufputc(&b, '\b'); break;
         case 'f': bufputc(&b, '\f'); break;
         case 'u': {
-          int hi = hex4(p);
-          if (0 > hi) { p->err = "bad \\u escape"; return NULL; }
-          unsigned int cp = (unsigned int)hi;
-          if (0xD800 <= cp && 0xDBFF >= cp && p->i + 1 < p->n &&
-              '\\' == p->s[p->i] && 'u' == p->s[p->i + 1]) {
-            p->i += 2;
-            int lo = hex4(p);
-            if (0 > lo) { p->err = "bad \\u escape"; return NULL; }
-            cp = 0x10000 + ((cp - 0xD800) << 10) + ((unsigned int)lo - 0xDC00);
-          }
-          pututf8(&b, cp);
+          int cp = unicode(p);
+          if (0 > cp) { p->err = "bad \\u escape"; return NULL; }
+          pututf8(&b, (unsigned int)cp);
           break;
         }
         default: p->err = "bad escape"; return NULL;

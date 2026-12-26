@@ -109,6 +109,29 @@ for _, g in ipairs(Corpus.section('config')) do
   end
 end
 
+-- ---- json: an escaped surrogate, paired or alone -------------------
+
+-- JSON libraries differ on a lone half, so the corpus holds none and the
+-- reader is asked here.
+for _, case in ipairs({
+  { '\\ud83d\\ude00', '\u{1F600}' },
+  { '\\ud83d', '\u{FFFD}' },
+  { '\\ude00', '\u{FFFD}' },
+  { '\\ud83d\\n', '\u{FFFD}\n' },
+  { '\\ud83d\\u0041', '\u{FFFD}A' },
+  { '\\ud83dA', '\u{FFFD}A' },
+  { '\\ud83d\\ud83d\\ude00', '\u{FFFD}\u{1F600}' },
+  { '\\ud83d\\u00', 'refused' },
+}) do
+  local text = '"' .. case[1] .. '"'
+  local read, got = pcall(P.json.parse, text)
+  if not read then got = 'refused' end
+  if case[2] ~= got then
+    FAILURES[#FAILURES + 1] = 'json: ' .. text .. ' is read as ' .. got
+        .. ', want ' .. case[2]
+  end
+end
+
 -- ---- driver sections -----------------------------------------------
 
 local DRIVER_SECTIONS = {

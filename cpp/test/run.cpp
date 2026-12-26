@@ -129,6 +129,36 @@ static Subject driversubject(const std::string&) {
   return [](const V& e) { return drive(get(e, "in")); };
 }
 
+/* --- json: an escaped surrogate, paired or alone -------------------- */
+
+/* JSON libraries differ on a lone half, so the corpus holds none and the
+ * reader is asked here. */
+static void surrogates(Tally& t) {
+  const std::string face = "\xF0\x9F\x98\x80";
+  const std::string lone = "\xEF\xBF\xBD";
+
+  const std::vector<std::pair<std::string, std::string>> cases = {
+    { "\\ud83d\\ude00", face },
+    { "\\ud83d", lone },
+    { "\\ude00", lone },
+    { "\\ud83d\\n", lone + "\n" },
+    { "\\ud83d\\u0041", lone + "A" },
+    { "\\ud83dA", lone + "A" },
+    { "\\ud83d\\ud83d\\ude00", lone + face },
+    { "\\ud83d\\u00", "refused" },
+  };
+
+  for (const auto& [escaped, want] : cases) {
+    std::string err;
+    V read = parsejson("\"" + escaped + "\"", err);
+    const std::string got = read ? asstr(read) : "refused";
+    if (want == got) continue;
+    t.failures++;
+    std::cout << "json: \"" << escaped << "\" is read as " << got
+              << ", want " << want << "\n";
+  }
+}
+
 /* The sections driven by a direct function call. */
 static const std::vector<std::string> PURE = {
   "ref", "version", "capability", "resolve", "env", "config", "graph"
@@ -200,6 +230,7 @@ int main() {
   corpusrunsection(t, "env", envsubject);
   corpusrunsection(t, "config", configsubject);
   corpusrunsection(t, "graph", graphsubject);
+  surrogates(t);
 
   for (const std::string& name : DRIVER) {
     corpusrunsection(t, name, driversubject);

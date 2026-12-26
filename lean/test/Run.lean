@@ -85,6 +85,30 @@ the probe catalog, the command vocabulary, and the canonical observable
 is why C2 shipped both together. -/
 def driverSubject (_ : String) : Option Subject := some (fun e => drive (e.get "in"))
 
+-- --- json: an escaped surrogate, paired or alone -----------------------
+
+/-- JSON libraries differ on a lone half, so the corpus holds none and the
+reader is asked here. -/
+def surrogates (tally : IO.Ref Tally) : IO Unit := do
+  let asked := [
+    ("\\ud83d\\ude00", "😀"),
+    ("\\ud83d", "\uFFFD"),
+    ("\\ude00", "\uFFFD"),
+    ("\\ud83d\\n", "\uFFFD\n"),
+    ("\\ud83d\\u0041", "\uFFFDA"),
+    ("\\ud83dA", "\uFFFDA"),
+    ("\\ud83d\\ud83d\\ude00", "\uFFFD😀"),
+    ("\\ud83d\\u00", "refused")]
+
+  for (escaped, want) in asked do
+    let text := "\"" ++ escaped ++ "\""
+    let got := match Value.parse text with
+      | .ok v => v.asStr
+      | .error _ => "refused"
+    if got != want then
+      tally.modify (fun t => { t with failures := t.failures + 1 })
+      IO.println ("json: " ++ text ++ " is read as " ++ got ++ ", want " ++ want)
+
 /-- The sections driven by a direct function call. -/
 def pureSections : List String :=
   ["ref", "version", "capability", "resolve", "env", "config", "graph"]
@@ -143,6 +167,7 @@ def main : IO Unit := do
   runSection cor tally "env" envSubject
   runSection cor tally "config" configSubject
   runSection cor tally "graph" graphSubject
+  surrogates tally
 
   for s in driverSections do
     runSection cor tally s driverSubject

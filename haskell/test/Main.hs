@@ -92,6 +92,32 @@ graphSubject g
 driverSubject :: String -> Maybe Subject
 driverSubject _ = Just (\e -> drive (vget e "in"))
 
+-- --- json: an escaped surrogate, paired or alone -----------------------
+
+-- | JSON libraries differ on a lone half, so the corpus holds none and the
+-- reader is asked here.
+surrogates :: IORef Tally -> IO ()
+surrogates tally =
+  mapM_
+    ask
+    [ ("\\ud83d\\ude00", "\x1F600")
+    , ("\\ud83d", "\xFFFD")
+    , ("\\ude00", "\xFFFD")
+    , ("\\ud83d\\n", "\xFFFD\n")
+    , ("\\ud83d\\u0041", "\xFFFD\&A")
+    , ("\\ud83dA", "\xFFFD\&A")
+    , ("\\ud83d\\ud83d\\ude00", "\xFFFD\x1F600")
+    , ("\\ud83d\\u00", "refused") ]
+  where
+    ask (escaped, want) = do
+      let text = "\"" ++ escaped ++ "\""
+          got = either (const "refused") asStr (parseJson text)
+      if got /= want
+        then do
+          modifyIORef' tally (\t -> t {tFailures = tFailures t + 1})
+          putStrLn ("json: " ++ text ++ " is read as " ++ show got ++ ", want " ++ show want)
+        else return ()
+
 -- | The sections driven by a direct function call.
 pureSections :: [String]
 pureSections =
@@ -155,6 +181,7 @@ main = do
   runSection cor tally "env" envSubject
   runSection cor tally "config" configSubject
   runSection cor tally "graph" graphSubject
+  surrogates tally
 
   mapM_ (\s -> runSection cor tally s driverSubject) driverSections
 

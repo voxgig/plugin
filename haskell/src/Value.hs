@@ -257,18 +257,27 @@ pString ('"' : rest) = go rest ""
       'b' -> go more ('\b' : acc)
       'f' -> go more ('\f' : acc)
       'u' -> do
-        (hi, r1) <- hex4 more
-        if hi >= 0xD800 && hi <= 0xDBFF
-          then case r1 of
-            ('\\' : 'u' : r2) -> do
-              (lo, r3) <- hex4 r2
-              go r3 (chr (0x10000 + ((hi - 0xD800) * 0x400) + (lo - 0xDC00)) : acc)
-            _ -> go r1 (chr hi : acc)
-          else go r1 (chr hi : acc)
+        (char, left) <- unicode more
+        go left (char : acc)
       _ -> Left "bad escape"
     go ('\\' : []) _ = Left "unterminated escape"
     go (c : more) acc = go more (c : acc)
 pString _ = Left "expected a string"
+
+-- | The rest of a @\\u@ escape as one character. A high surrogate joins the
+-- low one escaped after it; a half on its own is U+FFFD.
+unicode :: String -> Either String (Char, String)
+unicode s = do
+  (cp, rest) <- hex4 s
+  case rest of
+    ('\\' : 'u' : more)
+      | cp >= 0xD800 && cp <= 0xDBFF
+      , Right (lo, left) <- hex4 more
+      , lo >= 0xDC00 && lo <= 0xDFFF ->
+          Right (chr (0x10000 + (cp - 0xD800) * 0x400 + (lo - 0xDC00)), left)
+    _
+      | cp >= 0xD800 && cp <= 0xDFFF -> Right ('\xFFFD', rest)
+      | otherwise -> Right (chr cp, rest)
 
 hex4 :: String -> Either String (Int, String)
 hex4 s

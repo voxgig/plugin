@@ -433,6 +433,24 @@ const Parser = struct {
         return acc;
     }
 
+    /// The rest of a \u escape as one code point, or null. A high surrogate
+    /// joins the low one escaped after it; a half on its own is U+FFFD.
+    fn unicode(p: *Parser) ?u21 {
+        const cp = p.hex4() orelse return null;
+        if (cp < 0xD800 or cp > 0xDFFF) return cp;
+
+        const after = p.i;
+        if (cp <= 0xDBFF and p.lit("\\u")) {
+            if (p.hex4()) |lo| {
+                if (lo >= 0xDC00 and lo <= 0xDFFF) {
+                    return 0x10000 + ((cp - 0xD800) << 10) + (lo - 0xDC00);
+                }
+            }
+        }
+        p.i = after;
+        return 0xFFFD;
+    }
+
     fn string(p: *Parser, buf: *List(u8)) bool {
         if (p.i >= p.text.len or p.text[p.i] != '"') {
             p.err = "expected a string";
@@ -463,21 +481,10 @@ const Parser = struct {
                 'b' => buf.append(0x08) catch @panic("oom"),
                 'f' => buf.append(0x0C) catch @panic("oom"),
                 'u' => {
-                    const hi = p.hex4() orelse {
+                    const cp = p.unicode() orelse {
                         p.err = "bad \\u escape";
                         return false;
                     };
-                    var cp: u21 = hi;
-                    if (hi >= 0xD800 and hi <= 0xDBFF and p.i + 1 < p.text.len and
-                        p.text[p.i] == '\\' and p.text[p.i + 1] == 'u')
-                    {
-                        p.i += 2;
-                        const lo = p.hex4() orelse {
-                            p.err = "bad \\u escape";
-                            return false;
-                        };
-                        cp = 0x10000 + ((hi - 0xD800) << 10) + (lo - 0xDC00);
-                    }
                     var tmp: [4]u8 = undefined;
                     const n = std.unicode.utf8Encode(cp, &tmp) catch {
                         p.err = "bad code point";

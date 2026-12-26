@@ -213,6 +213,34 @@ static void run_ref(Tally *t) {
   }
 }
 
+/* --- json: an escaped surrogate, paired or alone -------------------- */
+
+/* JSON libraries differ on a lone half, so the corpus holds none and the
+ * reader is asked here. */
+static void surrogates(Tally *t) {
+  static const char *CASES[][2] = {
+    { "\\ud83d\\ude00", "\xF0\x9F\x98\x80" },
+    { "\\ud83d", "\xEF\xBF\xBD" },
+    { "\\ude00", "\xEF\xBF\xBD" },
+    { "\\ud83d\\n", "\xEF\xBF\xBD\n" },
+    { "\\ud83d\\u0041", "\xEF\xBF\xBD" "A" },
+    { "\\ud83dA", "\xEF\xBF\xBD" "A" },
+    { "\\ud83d\\ud83d\\ude00", "\xEF\xBF\xBD\xF0\x9F\x98\x80" },
+    { "\\ud83d\\u00", "refused" },
+  };
+
+  for (size_t i = 0; i < sizeof(CASES) / sizeof(CASES[0]); i++) {
+    char text[32];
+    const char *err = NULL;
+    snprintf(text, sizeof(text), "\"%s\"", CASES[i][0]);
+    Value *read = vparse(text, &err);
+    const char *got = NULL == read ? "refused" : vasstr(read);
+    if (0 == strcmp(CASES[i][1], got)) continue;
+    t->failures++;
+    printf("json: %s is read as %s, want %s\n", text, got, CASES[i][1]);
+  }
+}
+
 /* The sections driven by a direct function call. */
 static const char *PURE[] = {
   "ref", "version", "capability", "resolve", "env", "config", "graph", NULL
@@ -291,6 +319,7 @@ int main(void) {
   run_section(&t, "env", env_subject);
   run_section(&t, "config", config_subject);
   run_section(&t, "graph", graph_subject);
+  surrogates(&t);
 
   for (int i = 0; NULL != DRIVER[i]; i++) {
     run_section(&t, DRIVER[i], driver_subject);

@@ -309,6 +309,23 @@ struct Parser {
     return acc;
   }
 
+  /* The rest of a \u escape as one code point, or -1. A high surrogate
+   * joins the low one escaped after it; a half on its own is U+FFFD. */
+  int unicode() {
+    int cp = hex4();
+    if (0xD800 > cp || 0xDFFF < cp) return cp;
+
+    size_t after = i;
+    if (0xDBFF >= cp && lit("\\u")) {
+      int lo = hex4();
+      if (0xDC00 <= lo && 0xDFFF >= lo) {
+        return 0x10000 + (cp - 0xD800) * 0x400 + (lo - 0xDC00);
+      }
+    }
+    i = after;
+    return 0xFFFD;
+  }
+
   static void utf8(unsigned cp, std::string& out) {
     if (0x80 > cp) {
       out += static_cast<char>(cp);
@@ -349,18 +366,9 @@ struct Parser {
         case 'b': out += '\b'; break;
         case 'f': out += '\f'; break;
         case 'u': {
-          int hi = hex4();
-          if (0 > hi) { err = "bad \\u escape"; return false; }
-          unsigned cp = static_cast<unsigned>(hi);
-          if (0xD800 <= cp && 0xDBFF >= cp && i + 1 < text.size() &&
-              '\\' == text[i] && 'u' == text[i + 1]) {
-            i += 2;
-            int lo = hex4();
-            if (0 > lo) { err = "bad \\u escape"; return false; }
-            cp = 0x10000 + ((cp - 0xD800) << 10) +
-                 (static_cast<unsigned>(lo) - 0xDC00);
-          }
-          utf8(cp, out);
+          int cp = unicode();
+          if (0 > cp) { err = "bad \\u escape"; return false; }
+          utf8(static_cast<unsigned>(cp), out);
           break;
         }
         default: err = "bad escape"; return false;
