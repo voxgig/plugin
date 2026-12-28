@@ -45,7 +45,7 @@ removing one now means twenty-two ports rewriting around it.
 
 ## Status
 
-**All 634 corpus entries pass, across all 19 sections** — `apply`,
+**All 638 corpus entries pass, across all 19 sections** — `apply`,
 `capability`, `config`, `declare`, `depend`, `env`, `error`, `export`,
 `graph`, `lifecycle`, `nest`, `order`, `point`, `ref`, `resolve`,
 `resource`, `state`, `trace` and `version`.

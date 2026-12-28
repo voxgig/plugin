@@ -1834,6 +1834,17 @@ primary: env: {
       match: { out: { options: { r: { n: -1e21 } } } } }
     { in: { refs: ['r'], env: { VOXGIG_PLUGIN_R_N: '{"a":1000000000000000000001}' } }
       match: { out: { options: { r: { n: { a: 1e21 } } } } } }
+
+    # A long run of digits rounds once, to the nearest double.
+    { id: 'env/value#long-digits'
+      in: { refs: ['r'], env: { VOXGIG_PLUGIN_R_N: '1234567890123456789012' } }
+      match: { out: { options: { r: { n: 1.2345678901234568e21 } } } } }
+    { in: { refs: ['r'], env: { VOXGIG_PLUGIN_R_N: '-1234567890123456789012' } }
+      match: { out: { options: { r: { n: -1.2345678901234568e21 } } } } }
+    { in: { refs: ['r'], env: { VOXGIG_PLUGIN_R_N: '1.2345678901234567890e21' } }
+      match: { out: { options: { r: { n: 1.2345678901234568e21 } } } } }
+    { in: { refs: ['r'], env: { VOXGIG_PLUGIN_R_N: '0.12345678901234567890123' } }
+      match: { out: { options: { r: { n: 0.12345678901234568 } } } } }
   ]
 
 

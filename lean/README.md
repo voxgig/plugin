@@ -114,7 +114,8 @@ binary.
 
 - **`String.toFloat?`.** The JSON reader parses the number grammar
   itself and answers `none` on a bad number, which is what §9.5's
-  parse-or-string fallback needs.
+  parse-or-string fallback needs. It works in exact arithmetic and
+  rounds once, so a long number is the double nearest it.
 - **A regex engine.** `Corpus.regexLite` is a literal matcher with
   optional anchors that **errors** on any metacharacter it cannot
   evaluate, rather than reporting a mismatch it never checked.
