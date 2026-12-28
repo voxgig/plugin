@@ -6,7 +6,7 @@ independent implementation: behaviour is defined by `typescript/`, and
 
 ```bash
 make build     # swiftc, warnings as errors, library then suite
-make test      # the corpus, all 19 sections
+make test      # the corpus, all 19 sections, and the Swift 6 build
 make inspect   # swiftc --version
 make clean
 ```
@@ -73,6 +73,22 @@ every turn, and either would make §5.2's "one at a time, in call order" a claim
 about a cooperative executor rather than about the code. Reconciliation is
 eager (§18) and §6.1's four fan-out modes stay *data* rather than becoming a
 `TaskGroup`.
+
+**What is data is `Sendable`, and a host is not.** `Value`, `Definition`,
+`PluginError`, `GraphNode`, `OrderNode` and `SortKey` can be shared between
+threads, so a client can keep a definition as a constant, and the library
+builds in Swift 6's language mode. `make test` builds it there, with a client
+that keeps such a constant, wherever the compiler has that mode. A
+definition's callbacks are `@Sendable`, and its `init` is `@preconcurrency`.
+So in Swift 5's mode `init` takes the closures it always took, and in Swift
+6's mode it warns of a callback that changes a captured `var` or captures an
+object that is not `Sendable`. A callback assigned to a property afterwards is
+held to `@Sendable` as written: Swift 6's mode refuses either kind, and Swift
+5.10 refuses the first.
+`Value` is `@unchecked Sendable` because of `.opaque`: the library never reads
+the object behind it, so the plugin that exports that object answers for its
+safety between threads. A `Host` has no lock. It belongs to one thread at a
+time, with its `Catalog`, its `Inst`s and its `Entry`s.
 
 ## No Foundation, anywhere
 

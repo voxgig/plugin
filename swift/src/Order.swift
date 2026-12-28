@@ -14,7 +14,7 @@
 /// trial and error to fix an ordering bug is a bug wearing a number.
 
 /// One node of the sort. An internal shape, never a corpus value.
-public struct OrderNode {
+public struct OrderNode: Sendable {
     public let ref: String
     public let pos: Int
     public let order: Value
