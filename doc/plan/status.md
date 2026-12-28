@@ -193,12 +193,13 @@ The corpus carries both grammars until those five cross; see station
 
 ## Blocked on a human
 
-**One decision**, not the implementer's to make, with a row in [`progress.md`](progress.md) — this
-table is the summary, that file is the authority. It does not block P1.
+**Two decisions**, not the implementer's to make, each with a row in [`progress.md`](progress.md) — this
+table is the summary, that file is the authority. Neither blocks P1.
 
 | Decision | Register row | Gates |
 |---|---|---|
 | **Does sdkgen adopt plugin?** (§17.2) | 6.2 | Nested hosts natively, `transport`'s deletion, the seventeen-model change. Uncommitted. If it never adopts, station is a sixteen-language library carrying a generic abstraction for a single consumer — the risk that invalidates the plan rather than delaying it. |
+| **Pin an environment value that is not JSON, and mend eight ports?** (§9.5) | 6.14 | `apply_env` keeps a value that is not JSON as text. java, csharp, kotlin, scala, clojure, swift, lua and elixir read `01` there as the number 1, as rust did until 6.13, and no corpus entry says otherwise. Pinning it means mending those eight in the same change, with ocaml and zig unmeasured. Added 2026-12-25. |
 
 
 ## Recently settled

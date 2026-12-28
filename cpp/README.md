@@ -6,7 +6,7 @@ independent implementation: behaviour is defined by `typescript/`, and
 
 ```bash
 make build     # compile the library and the runner, -Werror
-make test      # the corpus, all 19 sections
+make test      # the corpus, all 19 sections, then again with a decimal comma
 make inspect   # compiler version
 make clean
 ```
@@ -16,6 +16,15 @@ which has no C++ port, so `src/value.cpp` is the JSON reader. `<regex>`
 is the standard library, not a package. The build is
 `-std=c++17 -Wall -Wextra -Werror`, with the same flags for the test
 binary, so a warning fails the build rather than scrolling past.
+
+**A number is read and written the same in every locale.** `std::strtod`
+and `std::snprintf` take the decimal point from the process's locale, and
+this port is linked into applications that set their own. So
+`src/value.cpp` hands `strtod` the digits with no point, and writes the
+fewest digits that read back, laid out as the canonical's
+`JSON.stringify` lays them out. `make test` runs a second time through
+`tools/comma_locale.sh`, in a locale whose decimal point is a comma, and
+that run fails if the locale did not load.
 
 ## Layout
 

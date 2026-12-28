@@ -5,8 +5,12 @@
  * the failure doc/plan/handover.md §4 warns about. */
 
 #include <algorithm>
+#include <clocale>
+#include <cstdlib>
 #include <iostream>
 #include <string>
+#include <utility>
+#include <vector>
 
 #include "../src/capability.hpp"
 #include "../src/config.hpp"
@@ -190,8 +194,116 @@ static void coverage(Tally& t) {
   }
 }
 
+/* --- numbers: the reader's own, which the corpus's whole numbers do
+ * not reach. The expected side is a literal the compiler read, so the
+ * reader is not its own judge. */
+
+using Number = std::pair<double, std::string>;
+
+static const std::vector<Number> WRITTEN = {
+  { 0.1, "0.1" },
+  { 1.5, "1.5" },
+  { -2.25, "-2.25" },
+  { 0.30000000000000004, "0.30000000000000004" },
+  { 100, "100" },
+  { -0.0, "0" },
+  { 0.000001, "0.000001" },
+  { 1e-7, "1e-7" },
+  { 123456789012345680000.0, "123456789012345680000" },
+  { 1e21, "1e+21" },
+  { 9007199254740993.0, "9007199254740992" },
+  { 5612636093129420800.0, "5612636093129421000" },
+  { 1.7976931348623157e308, "1.7976931348623157e+308" },
+  { 5e-324, "5e-324" },
+};
+
+static const std::vector<Number> READ = {
+  { 1.5, "1.5" },
+  { 0.1, "0.1" },
+  { 100, "1e2" },
+  { -2.25, "-2.25" },
+  { 0.015, "1.5E-2" },
+  { 0.000001, "0.000001" },
+  { 1e21, "1000000000000000000000" },
+  { 1.2345678901234567e29, "123456789012345678901234567890" },
+  { 0.1, "0.1000000000000000055511151231257827" },
+  { 5e-324, "4.9406564584124654e-324" },
+  { 0, "1e-999" },
+};
+
+static const std::vector<std::string> REFUSED = {
+  "1.", ".5", "01", "+1", "1e", "1.e2", "-",
+};
+
+static void numbers(Tally& t) {
+  const char* point = std::getenv("PLUGIN_DECIMAL_POINT");
+  const std::string used = std::localeconv()->decimal_point;
+  size_t before = t.failures;
+  size_t checks = 0;
+
+  /* A locale that did not load would pass for the C one. */
+  if (nullptr != point && used != point) {
+    t.failures++;
+    std::cout << "numbers: the locale's decimal point is '" << used
+              << "', and this run asks for '" << point << "'\n";
+  }
+
+  for (const Number& want : WRITTEN) {
+    checks++;
+    std::string got = numstr(want.first);
+    if (want.second == got) continue;
+    t.failures++;
+    std::cout << "numbers: written " << got << ", want " << want.second << "\n";
+  }
+
+  for (const Number& want : READ) {
+    checks++;
+    std::string err;
+    V read = parsejson("[" + want.second + "]", err);
+    if (read && err.empty() && Kind::List == read->kind &&
+        1 == read->items.size() && Kind::Num == read->items[0]->kind &&
+        want.first == read->items[0]->num) {
+      continue;
+    }
+    t.failures++;
+    std::cout << "numbers: " << want.second << " is read as "
+              << (read ? json(read) : "nothing: " + err) << "\n";
+  }
+
+  for (const std::string& text : REFUSED) {
+    checks++;
+    std::string err;
+    V read = parsejson("[" + text + "]", err);
+    if (!read || !err.empty()) continue;
+    t.failures++;
+    std::cout << "numbers: " << text << " is read, as " << json(read) << "\n";
+  }
+
+  {
+    checks++;
+    std::string err;
+    V read = parsejson("[1e999,-1e999,0.1,1E+2]", err);
+    std::string got = read ? json(read) : "nothing: " + err;
+    if ("[null,null,0.1,100]" != got) {
+      t.failures++;
+      std::cout << "numbers: [1e999,-1e999,0.1,1E+2] is written back as "
+                << got << "\n";
+    }
+  }
+
+  if (before == t.failures) {
+    std::cout << "cpp: " << checks
+              << " number checks pass, where the decimal point is '" << used
+              << "'\n";
+  }
+}
+
 int main() {
   Tally t;
+
+  /* Only the run that asks for a locale takes one: a program starts in
+   * the C locale, and the first run is that. */
+  if (nullptr != std::getenv("PLUGIN_DECIMAL_POINT")) std::setlocale(LC_ALL, "");
 
   corpusrunsection(t, "ref", refsubject);
   corpusrunsection(t, "version", versionsubject);
@@ -206,6 +318,7 @@ int main() {
   }
 
   coverage(t);
+  numbers(t);
 
   if (0 == t.entries) {
     std::cout << "cpp: no corpus entries ran\n";

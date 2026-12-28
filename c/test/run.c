@@ -5,7 +5,9 @@
  * the failure doc/plan/handover.md §4 warns about.
  */
 
+#include <locale.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "corpus.h"
@@ -281,8 +283,113 @@ static void coverage(Tally *t) {
   }
 }
 
+/* --- numbers: the reader's own, which the corpus's whole numbers do
+ * not reach. The expected side is a literal the compiler read, so the
+ * reader is not its own judge. */
+
+typedef struct {
+  double num;
+  const char *text;
+} Number;
+
+static const Number WRITTEN[] = {
+  { 0.1, "0.1" },
+  { 1.5, "1.5" },
+  { -2.25, "-2.25" },
+  { 0.30000000000000004, "0.30000000000000004" },
+  { 100, "100" },
+  { -0.0, "0" },
+  { 0.000001, "0.000001" },
+  { 1e-7, "1e-7" },
+  { 123456789012345680000.0, "123456789012345680000" },
+  { 1e21, "1e+21" },
+  { 9007199254740993.0, "9007199254740992" },
+  { 5612636093129420800.0, "5612636093129421000" },
+  { 1.7976931348623157e308, "1.7976931348623157e+308" },
+  { 5e-324, "5e-324" },
+};
+
+static const Number READ[] = {
+  { 1.5, "1.5" },
+  { 0.1, "0.1" },
+  { 100, "1e2" },
+  { -2.25, "-2.25" },
+  { 0.015, "1.5E-2" },
+  { 0.000001, "0.000001" },
+  { 1e21, "1000000000000000000000" },
+  { 1.2345678901234567e29, "123456789012345678901234567890" },
+  { 0.1, "0.1000000000000000055511151231257827" },
+  { 5e-324, "4.9406564584124654e-324" },
+  { 0, "1e-999" },
+};
+
+static const char *REFUSED[] = { "1.", ".5", "01", "+1", "1e", "1.e2", "-" };
+
+static void numbers(Tally *t) {
+  const char *point = getenv("PLUGIN_DECIMAL_POINT");
+  const char *used = localeconv()->decimal_point;
+  size_t before = t->failures;
+  size_t checks = 0;
+  char doc[96];
+
+  /* A locale that did not load would pass for the C one. */
+  if (NULL != point && 0 != strcmp(point, used)) {
+    t->failures++;
+    printf("numbers: the locale's decimal point is '%s', and this run asks for '%s'\n",
+           used, point);
+  }
+
+  for (size_t i = 0; i < sizeof(WRITTEN) / sizeof(WRITTEN[0]); i++, checks++) {
+    const char *got = vnumstr(WRITTEN[i].num);
+    if (0 == strcmp(WRITTEN[i].text, got)) continue;
+    t->failures++;
+    printf("numbers: written %s, want %s\n", got, WRITTEN[i].text);
+  }
+
+  for (size_t i = 0; i < sizeof(READ) / sizeof(READ[0]); i++, checks++) {
+    const char *err = NULL;
+    snprintf(doc, sizeof(doc), "[%s]", READ[i].text);
+    Value *read = vparse(doc, &err);
+    if (NULL != read && NULL == err && VLIST == read->kind && 1 == read->len &&
+        VNUM == read->items[0]->kind && READ[i].num == read->items[0]->num) {
+      continue;
+    }
+    t->failures++;
+    printf("numbers: %s is read as %s%s\n", READ[i].text,
+           NULL == read ? "nothing: " : vjson(read), NULL == err ? "" : err);
+  }
+
+  for (size_t i = 0; i < sizeof(REFUSED) / sizeof(REFUSED[0]); i++, checks++) {
+    const char *err = NULL;
+    snprintf(doc, sizeof(doc), "[%s]", REFUSED[i]);
+    Value *read = vparse(doc, &err);
+    if (NULL == read || NULL != err) continue;
+    t->failures++;
+    printf("numbers: %s is read, as %s\n", REFUSED[i], vjson(read));
+  }
+
+  {
+    const char *err = NULL;
+    const char *got = vjson(vparse("[1e999,-1e999,0.1,1E+2]", &err));
+    checks++;
+    if (0 != strcmp("[null,null,0.1,100]", got)) {
+      t->failures++;
+      printf("numbers: [1e999,-1e999,0.1,1E+2] is written back as %s\n", got);
+    }
+  }
+
+  if (before == t->failures) {
+    printf("c: %zu number checks pass, where the decimal point is '%s'\n",
+           checks, used);
+  }
+}
+
 int main(void) {
   Tally t = { 0, 0 };
+
+  /* Only the run that asks for a locale takes one: a program starts in
+   * the C locale, and the first run is that. */
+  if (NULL != getenv("PLUGIN_DECIMAL_POINT")) setlocale(LC_ALL, "");
 
   run_ref(&t);
   run_section(&t, "version", version_subject);
@@ -297,6 +404,7 @@ int main(void) {
   }
 
   coverage(&t);
+  numbers(&t);
 
   if (0 == t.entries) {
     printf("c: no corpus entries ran\n");
