@@ -16,6 +16,12 @@ make clean
 stays empty. That decision costs about 250 lines (a JSON parser and a
 literal matcher) and buys a library with no crate graph to audit.
 
+**The reader takes JSON's grammar and nothing wider.** `f64`'s own parser
+also reads `01`, `+1`, `1.` and `.5`, and `apply_env` keeps an environment
+value that is not JSON as the text it was, so `value::parse` scans a
+number itself before it converts it. It refuses a raw control character
+in a string, and `json()` writes a number that is not finite as `null`.
+
 ## Layout
 
 | | |

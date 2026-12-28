@@ -21,6 +21,9 @@ BIN = build/run
 
 test: build
 	@./$(BIN)
+# The second run is in a locale with a decimal comma: a number is read and
+# written the same way in every one.
+	@../tools/comma_locale.sh ./$(BIN)
 
 build: $(BIN)
 
