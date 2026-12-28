@@ -149,6 +149,31 @@ for (escaped, want) in [
     }
 }
 
+// A whole number beyond `Int` is still a band, and the corpus states none.
+for (band, want) in [("7", 7), ("-7", -7), ("1e300", Int.max), ("-1e300", Int.min)] {
+    let got = Order.orderBand(OrderNode("a", 0, try Json.parse("{\"band\": \(band)}")))
+    if want != got {
+        failures.append("order: a band of \(band) is read as \(got), want \(want)")
+    }
+}
+
+let far = try Order.resolveOrder([
+    OrderNode("high", 0, try Json.parse("{\"band\": 1e300}")),
+    OrderNode("none", 1, .map([:])),
+    OrderNode("low", 2, try Json.parse("{\"band\": -1e300}")),
+])
+if ["low", "none", "high"] != far {
+    failures.append("order: bands of 1e300, none and -1e300 run as \(far)")
+}
+
+let lowest = try Point.pointProvider(
+    [Binding("a", "p", { _, arg in arg }, Int.min), Binding("b", "p", { _, arg in arg }, 0)],
+    .map([:])
+)
+if "b" != lowest.winner?.ref || ["a"] != lowest.shadowed {
+    failures.append("point: of bands Int.min and 0, the provider is not the one with band 0")
+}
+
 for name in driverSections {
     try runSection(spec, name) { _ in { try Driver.drive($0.at("in").items) } }
 }

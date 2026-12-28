@@ -52,6 +52,12 @@ fails loudly rather than matching the wrong thing.
 and stable at every size measured here, and the documentation declines to
 promise it — which makes relying on it a bet on an implementation detail.
 
+**`Int(_:)` of a `Double` beyond `Int`'s range ends the process, and so does
+`-Int.min`.** No `try` catches either. A band, a position and a `$MERGE`
+directive's `deep` are numbers a document states, so `Value.asInt` gives a
+whole double out there the nearest `Int`, and a band is negated as a
+`Double`.
+
 ## What the corpus cannot currently distinguish
 
 > **Three of the mutations listed below are no longer survivors.** Shape

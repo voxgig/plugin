@@ -82,10 +82,11 @@ public extension Value {
     /// An INTEGER, and only when the value is one. Section 7's band is an
     /// integer the document wrote as one, and every number here is a `Double`,
     /// so the test is "a whole double" - `true` and `"2"` are neither and
-    /// reach neither branch.
+    /// reach neither branch. `Int(n)` ends the process beyond `Int`'s range,
+    /// so a whole double out there is given the nearest `Int`.
     var asInt: Int? {
         guard case .num(let n) = self, n == n.rounded(.down), n.isFinite else { return nil }
-        return Int(n)
+        return Int(exactly: n) ?? (n < 0 ? Int.min : Int.max)
     }
 
     /// JSON truthiness: null and false, and nothing else, are false. Swift has
