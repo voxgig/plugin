@@ -16,7 +16,7 @@ a wrong status file is worse than none.**
 
 **Nothing. P6 is complete — six of six — and no port work remains on
 the plan.** `c`, `cpp`, `ocaml`, `haskell`, `zig` and `lean` all landed,
-so **twenty-three implementations pass all 591 corpus entries** and
+so **twenty-three implementations pass all 607 corpus entries** and
 `make check` runs every one of them.
 
 **The six tier-4 ports are deliberately not one port six times**, and
@@ -193,16 +193,21 @@ The corpus carries both grammars until those five cross; see station
 
 ## Blocked on a human
 
-**Two decisions**, not the implementer's to make, each with a row in [`progress.md`](progress.md) — this
-table is the summary, that file is the authority. Neither blocks P1.
+**One decision**, not the implementer's to make, with a row in [`progress.md`](progress.md) — this
+table is the summary, that file is the authority. It does not block P1.
 
 | Decision | Register row | Gates |
 |---|---|---|
 | **Does sdkgen adopt plugin?** (§17.2) | 6.2 | Nested hosts natively, `transport`'s deletion, the seventeen-model change. Uncommitted. If it never adopts, station is a sixteen-language library carrying a generic abstraction for a single consumer — the risk that invalidates the plan rather than delaying it. |
-| **Pin an environment value that is not JSON, and mend eight ports?** (§9.5) | 6.14 | `apply_env` keeps a value that is not JSON as text. java, csharp, kotlin, scala, clojure, swift, lua and elixir read `01` there as the number 1, as rust did until 6.13, and no corpus entry says otherwise. Pinning it means mending those eight in the same change, with ocaml and zig unmeasured. Added 2026-12-25. |
 
 
 ## Recently settled
+
+- **An environment value that is not JSON stays text in every port**
+  (register 6.14). The owner ruled on 2026-12-28 to pin it and mend the
+  eight ports that read `01` there as the number 1. `env/value` holds
+  sixteen more entries, and each of the eight scans a number by JSON's
+  grammar in its own reader.
 
 - **Station takes the library as a dependency** (register 5.2). Its
   owner ruled so on 2026-11-11, against station's plan's recommendation

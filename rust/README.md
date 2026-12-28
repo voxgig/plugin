@@ -29,7 +29,7 @@ in a string, and `json()` writes a number that is not finite as `null`.
 | `src/value.rs` | the JSON value, and the only parser this port has |
 | `src/*.rs` | the library, one module per §-area |
 | `tests/support/` | the corpus runner and the driver (DOCS.md §4) |
-| `tests/corpus.rs` | the suite: one `#[test]`, 591 entries |
+| `tests/corpus.rs` | the suite: one `#[test]`, 607 entries |
 
 ## Using it
 

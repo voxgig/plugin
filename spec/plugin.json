@@ -8140,6 +8140,312 @@
                 }
               }
             }
+          },
+          {
+            "id": "env/value#not-json-numbers",
+            "in": {
+              "env": {
+                "VOXGIG_PLUGIN_R_N": "01"
+              },
+              "refs": [
+                "r"
+              ]
+            },
+            "match": {
+              "out": {
+                "options": {
+                  "r": {
+                    "n": "01"
+                  }
+                }
+              }
+            }
+          },
+          {
+            "in": {
+              "env": {
+                "VOXGIG_PLUGIN_R_N": "-01"
+              },
+              "refs": [
+                "r"
+              ]
+            },
+            "match": {
+              "out": {
+                "options": {
+                  "r": {
+                    "n": "-01"
+                  }
+                }
+              }
+            }
+          },
+          {
+            "in": {
+              "env": {
+                "VOXGIG_PLUGIN_R_N": "+1"
+              },
+              "refs": [
+                "r"
+              ]
+            },
+            "match": {
+              "out": {
+                "options": {
+                  "r": {
+                    "n": "+1"
+                  }
+                }
+              }
+            }
+          },
+          {
+            "in": {
+              "env": {
+                "VOXGIG_PLUGIN_R_N": "1."
+              },
+              "refs": [
+                "r"
+              ]
+            },
+            "match": {
+              "out": {
+                "options": {
+                  "r": {
+                    "n": "1."
+                  }
+                }
+              }
+            }
+          },
+          {
+            "in": {
+              "env": {
+                "VOXGIG_PLUGIN_R_N": ".5"
+              },
+              "refs": [
+                "r"
+              ]
+            },
+            "match": {
+              "out": {
+                "options": {
+                  "r": {
+                    "n": ".5"
+                  }
+                }
+              }
+            }
+          },
+          {
+            "in": {
+              "env": {
+                "VOXGIG_PLUGIN_R_N": "1e"
+              },
+              "refs": [
+                "r"
+              ]
+            },
+            "match": {
+              "out": {
+                "options": {
+                  "r": {
+                    "n": "1e"
+                  }
+                }
+              }
+            }
+          },
+          {
+            "in": {
+              "env": {
+                "VOXGIG_PLUGIN_R_N": "1.e2"
+              },
+              "refs": [
+                "r"
+              ]
+            },
+            "match": {
+              "out": {
+                "options": {
+                  "r": {
+                    "n": "1.e2"
+                  }
+                }
+              }
+            }
+          },
+          {
+            "in": {
+              "env": {
+                "VOXGIG_PLUGIN_R_N": "0x10"
+              },
+              "refs": [
+                "r"
+              ]
+            },
+            "match": {
+              "out": {
+                "options": {
+                  "r": {
+                    "n": "0x10"
+                  }
+                }
+              }
+            }
+          },
+          {
+            "in": {
+              "env": {
+                "VOXGIG_PLUGIN_R_N": "-"
+              },
+              "refs": [
+                "r"
+              ]
+            },
+            "match": {
+              "out": {
+                "options": {
+                  "r": {
+                    "n": "-"
+                  }
+                }
+              }
+            }
+          },
+          {
+            "id": "env/value#json-numbers",
+            "in": {
+              "env": {
+                "VOXGIG_PLUGIN_R_N": "1.5"
+              },
+              "refs": [
+                "r"
+              ]
+            },
+            "match": {
+              "out": {
+                "options": {
+                  "r": {
+                    "n": 1.5
+                  }
+                }
+              }
+            }
+          },
+          {
+            "in": {
+              "env": {
+                "VOXGIG_PLUGIN_R_N": "-0.25"
+              },
+              "refs": [
+                "r"
+              ]
+            },
+            "match": {
+              "out": {
+                "options": {
+                  "r": {
+                    "n": -0.25
+                  }
+                }
+              }
+            }
+          },
+          {
+            "in": {
+              "env": {
+                "VOXGIG_PLUGIN_R_N": "1e2"
+              },
+              "refs": [
+                "r"
+              ]
+            },
+            "match": {
+              "out": {
+                "options": {
+                  "r": {
+                    "n": 100
+                  }
+                }
+              }
+            }
+          },
+          {
+            "in": {
+              "env": {
+                "VOXGIG_PLUGIN_R_N": "1.5E-2"
+              },
+              "refs": [
+                "r"
+              ]
+            },
+            "match": {
+              "out": {
+                "options": {
+                  "r": {
+                    "n": 0.015
+                  }
+                }
+              }
+            }
+          },
+          {
+            "in": {
+              "env": {
+                "VOXGIG_PLUGIN_R_N": " 7 "
+              },
+              "refs": [
+                "r"
+              ]
+            },
+            "match": {
+              "out": {
+                "options": {
+                  "r": {
+                    "n": 7
+                  }
+                }
+              }
+            }
+          },
+          {
+            "in": {
+              "env": {
+                "VOXGIG_PLUGIN_R_N": "0"
+              },
+              "refs": [
+                "r"
+              ]
+            },
+            "match": {
+              "out": {
+                "options": {
+                  "r": {
+                    "n": 0
+                  }
+                }
+              }
+            }
+          },
+          {
+            "in": {
+              "env": {
+                "VOXGIG_PLUGIN_R_N": "1e+2"
+              },
+              "refs": [
+                "r"
+              ]
+            },
+            "match": {
+              "out": {
+                "options": {
+                  "r": {
+                    "n": 100
+                  }
+                }
+              }
+            }
           }
         ]
       }
