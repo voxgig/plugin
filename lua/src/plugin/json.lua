@@ -142,13 +142,14 @@ parsevalue = function(s, at)
   if 'f' == c then return literal(s, at, 'false', false) end
   if 'n' == c then return literal(s, at, 'null', T.NULL) end
 
-  local body = s:match('^%-?%d+%.?%d*[eE]?[-+]?%d*', at)
-  if nil == body or '' == body then
+  -- JSON's number and nothing wider: tonumber takes 01 and 1. as well.
+  local body = s:match('^%-?0', at) or s:match('^%-?[1-9][0-9]*', at)
+  if nil == body then
     error('unexpected input at ' .. at, 0)
   end
-  local n = tonumber(body)
-  if nil == n then error('bad number at ' .. at, 0) end
-  return n, at + #body
+  body = body .. (s:match('^%.[0-9]+', at + #body) or '')
+  body = body .. (s:match('^[eE][-+]?[0-9]+', at + #body) or '')
+  return tonumber(body), at + #body
 end
 
 function M.parse(text)
