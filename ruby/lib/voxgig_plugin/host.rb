@@ -839,7 +839,7 @@ module VoxgigPlugin
         # by the host. A plugin passing its own would be ranking itself
         # above the order its document declared.
         block = entry['order'] || {}
-        band = block['band'].is_a?(Integer) ? block['band'] : 0
+        band = VoxgigPlugin.band_of(block['band'])
         entry['bindings'].each do |b|
           out << b.merge('band' => band) if b['point'] == point
         end

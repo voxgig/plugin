@@ -203,6 +203,18 @@ if RAN.entries < 400 then
   FAILURES[#FAILURES + 1] = 'only ' .. RAN.entries .. ' corpus entries reachable'
 end
 
+-- ---- the port's own case -------------------------------------------
+
+-- The corpus cannot state a whole number that no double holds, and a
+-- host's own document can. Two that one double holds tie.
+local tied = table.concat(require('plugin.order').resolve_order({
+  { ref = 'a', pos = 0, order = T.map({ band = 9007199254740993 }) },
+  { ref = 'b', pos = 1, order = T.map({ band = 9007199254740992 }) },
+}), ',')
+if 'a,b' ~= tied then
+  FAILURES[#FAILURES + 1] = 'native: bands past 2^53 that one double holds order as ' .. tied
+end
+
 -- ---- report --------------------------------------------------------
 
 if 0 == #FAILURES then

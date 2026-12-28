@@ -564,9 +564,8 @@ func orderblock(v any) *OrderBlock {
 	out.Before = asorderref(before, statedbefore)
 	out.After = asorderref(after, statedafter)
 
-	if f, ok := tonumber(m["band"]); ok {
-		n := int(f)
-		out.Band = &n
+	if f, ok := numval(m["band"]); ok {
+		out.Band = &f
 	}
 
 	return out

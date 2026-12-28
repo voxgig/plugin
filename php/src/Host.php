@@ -1199,7 +1199,7 @@ class Host
             // the host. A plugin passing its own would be ranking itself
             // above the order its document declared.
             $block = is_array($entry->order) ? $entry->order : [];
-            $band = is_int($block['band'] ?? null) ? $block['band'] : 0;
+            $band = band_of($block['band'] ?? null);
             foreach ($entry->bindings as $b) {
                 if ($b['point'] === $point) {
                     $b['band'] = $band;

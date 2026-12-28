@@ -7,7 +7,7 @@
 # the tiers are in this order for a reason:
 #
 #   1 constraints   before/after edges, by ref or by name
-#   2 bands         integer, lower first, default 0
+#   2 bands         a number, lower first, default 0
 #   3 declaration   ties break by `pos`
 #
 # CONSTRAINTS BEAT BANDS precisely so the correct tool wins when both are
@@ -74,8 +74,15 @@ module VoxgigPlugin
 
   def self.order_band(binding)
     block = binding['order'] || {}
-    value = block['band']
-    value.is_a?(Integer) ? value : 0
+    band_of(block['band'])
+  end
+
+  # Any number, as the canonical takes it.
+  def self.band_of(value)
+    return 0 unless value.is_a?(Integer) || value.is_a?(Float)
+
+    # A whole number past 2^53 is the double nearest it, as in the canonical.
+    value.is_a?(Integer) && value.abs > 2**53 ? value.to_f : value
   end
 
   # Matching is by REF, or by NAME across all of that definition's

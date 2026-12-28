@@ -151,6 +151,18 @@ if RAN[:entries] < 400
   FAILURES << "only #{RAN[:entries]} corpus entries reachable"
 end
 
+# ---- the port's own case --------------------------------------------
+
+# The corpus cannot state a whole number that no double holds, and a
+# host's own document can. Two that one double holds tie.
+tied = VoxgigPlugin.resolve_order([
+  { 'ref' => 'a', 'pos' => 0, 'order' => { 'band' => 9007199254740993 } },
+  { 'ref' => 'b', 'pos' => 1, 'order' => { 'band' => 9007199254740992 } }
+])
+unless %w[a b] == tied
+  FAILURES << "native: bands past 2^53 that one double holds order as #{tied}"
+end
+
 # ---- report ---------------------------------------------------------
 
 if FAILURES.empty?

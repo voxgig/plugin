@@ -75,10 +75,37 @@ namespace Voxgig.Plugin
         }
 
         /// <summary>
-        /// An INTEGER, and only when the value is one. §7's band is an
+        /// A band: any number, as the double the canonical takes it for.
+        /// A host builds a document from C#'s own number types, so this is
+        /// the one reader that takes them all. <c>true</c> and
+        /// <c>"2"</c> are not bands.
+        /// </summary>
+        public static double BandOf(object value)
+        {
+            switch (value)
+            {
+                case double _:
+                case float _:
+                case decimal _:
+                case sbyte _:
+                case byte _:
+                case short _:
+                case ushort _:
+                case int _:
+                case uint _:
+                case long _:
+                case ulong _:
+                    return Convert.ToDouble(value, CultureInfo.InvariantCulture);
+                default:
+                    return 0;
+            }
+        }
+
+        /// <summary>
+        /// An INTEGER, and only when the value is one. A merge depth is an
         /// integer the document wrote as one; <c>true</c> and <c>"2"</c>
-        /// are not bands, and a port that coerced them would accept
-        /// documents the canonical rejects.
+        /// are not, and a port that coerced them would accept documents
+        /// the canonical rejects.
         /// </summary>
         public static long? AsInt(object value)
         {

@@ -61,6 +61,27 @@ object Run {
       spec: Value, name: String, subjects: Map[String, Value => Value]
   ): Unit = runSection(spec, name, subjects.get)
 
+  // No document states negative zero, and a caller can. It ties with zero,
+  // so position and ref decide.
+  private def minusZero(): Unit = {
+    val order = Plugin.resolveOrder(List(
+      OrderNode("b", 0, VMap(Map("band" -> VNum(0.0)))),
+      OrderNode("a", 1, VMap(Map("band" -> VNum(-0.0))))
+    ))
+    if (List("b", "a") != order) {
+      failures += ("native: a band of negative zero orders as " + order)
+    }
+    val keep = (_: Option[Value => Value], arg: Value) => arg
+    val tied = Point.pointProvider(
+      List(Binding("b", "p", keep, 0.0), Binding("a", "p", keep, -0.0)),
+      VNull
+    )
+    val winner = tied.winner.map(_.ref)
+    if (Some("a") != winner) {
+      failures += ("native: a band of negative zero picks " + winner)
+    }
+  }
+
   def main(args: Array[String]): Unit = {
     val source = Source.fromFile("../spec/plugin.json", "UTF-8")
     val spec = try Json.parse(source.mkString) finally source.close()
@@ -143,6 +164,8 @@ object Run {
     if (ranEntries < 400) {
       failures += ("only " + ranEntries + " corpus entries reachable")
     }
+
+    minusZero()
 
     if (failures.isEmpty) {
       println(

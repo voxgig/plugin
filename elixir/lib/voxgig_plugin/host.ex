@@ -917,7 +917,7 @@ defmodule Voxgig.Plugin.Host do
       # The band is the INSTANCE's ordering block (section 7), stamped by
       # the host. A plugin passing its own would be ranking itself above
       # the order its document declared.
-      band = Types.asint(Types.get(entry["order"] || %{}, "band")) || 0
+      band = Order.band_of(Types.get(entry["order"] || %{}, "band"))
 
       entry["bindings"]
       |> Enum.filter(&(&1.point == point))

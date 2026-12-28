@@ -8,7 +8,7 @@ package voxgig.plugin
  * tiers are in this order for a reason:
  *
  *   1 constraints   before/after edges, by ref or by name
- *   2 bands         integer, lower first, default 0
+ *   2 bands         a number, lower first, default 0
  *   3 declaration   ties break by `pos`
  *
  * CONSTRAINTS BEAT BANDS precisely so the correct tool wins when both are
@@ -22,8 +22,8 @@ data class OrderNode(val ref: String, val pos: Int, val order: Any?)
 
 object Order {
 
-    fun orderBand(b: OrderNode): Int =
-        Types.asInt(Types.get(b.order ?: emptyMap<String, Any?>(), "band")) ?: 0
+    fun orderBand(b: OrderNode): Double =
+        Types.bandOf(Types.get(b.order ?: emptyMap<String, Any?>(), "band"))
 
     /**
      * Was a constraint stated? An absent value and an EMPTY LIST are both

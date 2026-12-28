@@ -5,7 +5,7 @@
 /// are in this order for a reason:
 ///
 ///   1 constraints   before/after edges, by ref or by name
-///   2 bands         integer, lower first, default 0
+///   2 bands         a number, lower first, default 0
 ///   3 declaration   ties break by `pos`
 ///
 /// CONSTRAINTS BEAT BANDS precisely so the correct tool wins when both are
@@ -28,8 +28,8 @@ public struct OrderNode: Sendable {
 
 public enum Order {
 
-    public static func orderBand(_ b: OrderNode) -> Int {
-        return b.order.at("band").asInt ?? 0
+    public static func orderBand(_ b: OrderNode) -> Double {
+        return b.order.at("band").asDouble ?? 0
     }
 
     /// Was a constraint stated? An absent value and an EMPTY LIST are both
@@ -99,7 +99,7 @@ public enum Order {
 
         while !ready.isEmpty {
             ready = Types.stableSortBy(ready) {
-                [SortKey.num(Double(orderBand($0))), SortKey.num(Double($0.pos))]
+                [SortKey.num(orderBand($0)), SortKey.num(Double($0.pos))]
             }
             let next = ready.removeFirst()
             out.append(next.ref)

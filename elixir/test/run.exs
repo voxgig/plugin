@@ -146,10 +146,19 @@ defmodule Run do
         }
       })
 
+    # The corpus cannot state a whole number that no double holds, and a
+    # host's own document can. Two that one double holds tie.
+    tied =
+      Plugin.resolve_order([
+        %{ref: "a", pos: 0, order: %{"band" => 9_007_199_254_740_993}},
+        %{ref: "b", pos: 1, order: %{"band" => 9_007_199_254_740_992}}
+      ])
+
     []
     |> add(day != out["day"], "native: a struct over a map is not kept as given")
     |> add(%{"a" => 1, "uri" => uri} != out["nest"], "native: maps no longer merge around a struct")
     |> add(%{"a" => 1} != out["conn"], "native: a map over a struct does not replace it")
+    |> add(["a", "b"] != tied, "native: bands past 2^53 that one double holds order as #{inspect(tied)}")
   end
 
   # JSON libraries differ on a lone half, so the corpus holds none and the

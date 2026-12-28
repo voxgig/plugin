@@ -1312,6 +1312,96 @@ primary: order: {
       ]
       match: { out: { result: ['probe$b', 'probe$a'] } }
     }
+    # A BAND IS A NUMBER, and orders as one: a port that reads it into
+    # an integer of its own drops the fraction, or the size.
+    {
+      id: 'order/band#fraction'
+      in: [
+        { do: 'define', name: 'probe' }
+        { do: 'ready', ref: 'probe$a', order: { band: 1 } }
+        { do: 'ready', ref: 'probe$b', order: { band: 0.5 } }
+        { do: 'ready', ref: 'probe$c' }
+        { do: 'order', point: 'p' }
+      ]
+      match: { out: { result: ['probe$c', 'probe$b', 'probe$a'] } }
+    }
+    {
+      in: [
+        { do: 'define', name: 'probe' }
+        { do: 'ready', ref: 'probe$a' }
+        { do: 'ready', ref: 'probe$b', order: { band: -0.5 } }
+        { do: 'order', point: 'p' }
+      ]
+      match: { out: { result: ['probe$b', 'probe$a'] } }
+    }
+    {
+      in: [
+        { do: 'define', name: 'probe' }
+        { do: 'ready', ref: 'probe$a', order: { band: 1.5 } }
+        { do: 'ready', ref: 'probe$b', order: { band: 1 } }
+        { do: 'order', point: 'p' }
+      ]
+      match: { out: { result: ['probe$b', 'probe$a'] } }
+    }
+    {
+      id: 'order/band#past-integer'
+      in: [
+        { do: 'define', name: 'probe' }
+        { do: 'ready', ref: 'probe$a', order: { band: 4000000000 } }
+        { do: 'ready', ref: 'probe$b', order: { band: 3000000000 } }
+        { do: 'order', point: 'p' }
+      ]
+      match: { out: { result: ['probe$b', 'probe$a'] } }
+    }
+    {
+      in: [
+        { do: 'define', name: 'probe' }
+        { do: 'ready', ref: 'probe$a', order: { band: 1.5e22 } }
+        { do: 'ready', ref: 'probe$b', order: { band: 1.5e21 } }
+        { do: 'order', point: 'p' }
+      ]
+      match: { out: { result: ['probe$b', 'probe$a'] } }
+    }
+    {
+      in: [
+        { do: 'define', name: 'probe' }
+        { do: 'ready', ref: 'probe$a', order: { band: -1.5e21 } }
+        { do: 'ready', ref: 'probe$b', order: { band: -1.5e22 } }
+        { do: 'order', point: 'p' }
+      ]
+      match: { out: { result: ['probe$b', 'probe$a'] } }
+    }
+    {
+      in: [
+        { do: 'define', name: 'probe' }
+        { do: 'ready', ref: 'probe$a', order: { band: 1.5e300 } }
+        { do: 'ready', ref: 'probe$b' }
+        { do: 'ready', ref: 'probe$c', order: { band: -1.5e300 } }
+        { do: 'order', point: 'p' }
+      ]
+      match: { out: { result: ['probe$c', 'probe$b', 'probe$a'] } }
+    }
+    # Text and a boolean are no band, whatever they would coerce to.
+    {
+      id: 'order/band#not-a-number'
+      in: [
+        { do: 'define', name: 'probe' }
+        { do: 'ready', ref: 'probe$a', order: { band: '5' } }
+        { do: 'ready', ref: 'probe$b', order: { band: 1 } }
+        { do: 'order', point: 'p' }
+      ]
+      match: { out: { result: ['probe$a', 'probe$b'] } }
+    }
+    {
+      in: [
+        { do: 'define', name: 'probe' }
+        { do: 'ready', ref: 'probe$a', order: { band: true } }
+        { do: 'ready', ref: 'probe$b', order: { band: 0.5 } }
+        { do: 'ready', ref: 'probe$c', order: { band: -1 } }
+        { do: 'order', point: 'p' }
+      ]
+      match: { out: { result: ['probe$c', 'probe$a', 'probe$b'] } }
+    }
   ]
 
 
@@ -2343,6 +2433,100 @@ primary: point: {
         { do: 'shadowed', point: 'v' }
       ]
       match: { out: { result: ['provider$a'] } }
+    }
+    # The pick ranks by the band as a number, as the order does.
+    {
+      id: 'point/provider#fraction'
+      in: [
+        { do: 'host', points: { v: { kind: 'provider' } } }
+        { do: 'ready', ref: 'provider$a', definition: 'provider', options: { point: 'v', value: 'A' } }
+        { do: 'ready', ref: 'provider$b', definition: 'provider', options: { point: 'v', value: 'B' }, order: { band: 0.5 } }
+        { do: 'provider', point: 'v' }
+      ]
+      match: { out: { result: 'B' } }
+    }
+    {
+      in: [
+        { do: 'host', points: { v: { kind: 'provider' } } }
+        { do: 'ready', ref: 'provider$a', definition: 'provider', options: { point: 'v', value: 'A' } }
+        { do: 'ready', ref: 'provider$b', definition: 'provider', options: { point: 'v', value: 'B' }, order: { band: 0.5 } }
+        { do: 'shadowed', point: 'v' }
+      ]
+      match: { out: { result: ['provider$a'] } }
+    }
+    {
+      in: [
+        { do: 'host', points: { v: { kind: 'provider' } } }
+        { do: 'ready', ref: 'provider$a', definition: 'provider', options: { point: 'v', value: 'A' }, order: { band: -0.5 } }
+        { do: 'ready', ref: 'provider$b', definition: 'provider', options: { point: 'v', value: 'B' } }
+        { do: 'provider', point: 'v' }
+      ]
+      match: { out: { result: 'B' } }
+    }
+    {
+      id: 'point/provider#past-integer'
+      in: [
+        { do: 'host', points: { v: { kind: 'provider' } } }
+        { do: 'ready', ref: 'provider$a', definition: 'provider', options: { point: 'v', value: 'A' }, order: { band: 3000000000 } }
+        { do: 'ready', ref: 'provider$b', definition: 'provider', options: { point: 'v', value: 'B' }, order: { band: 4000000000 } }
+        { do: 'provider', point: 'v' }
+      ]
+      match: { out: { result: 'B' } }
+    }
+    {
+      in: [
+        { do: 'host', points: { v: { kind: 'provider' } } }
+        { do: 'ready', ref: 'provider$a', definition: 'provider', options: { point: 'v', value: 'A' }, order: { band: 1.5e21 } }
+        { do: 'ready', ref: 'provider$b', definition: 'provider', options: { point: 'v', value: 'B' }, order: { band: 1.5e22 } }
+        { do: 'provider', point: 'v' }
+      ]
+      match: { out: { result: 'B' } }
+    }
+    {
+      in: [
+        { do: 'host', points: { v: { kind: 'provider' } } }
+        { do: 'ready', ref: 'provider$a', definition: 'provider', options: { point: 'v', value: 'A' }, order: { band: -1.5e22 } }
+        { do: 'ready', ref: 'provider$b', definition: 'provider', options: { point: 'v', value: 'B' }, order: { band: -1.5e21 } }
+        { do: 'provider', point: 'v' }
+      ]
+      match: { out: { result: 'B' } }
+    }
+    {
+      in: [
+        { do: 'host', points: { v: { kind: 'provider' } } }
+        { do: 'ready', ref: 'provider$a', definition: 'provider', options: { point: 'v', value: 'A' } }
+        { do: 'ready', ref: 'provider$b', definition: 'provider', options: { point: 'v', value: 'B' }, order: { band: 1.5e300 } }
+        { do: 'provider', point: 'v' }
+      ]
+      match: { out: { result: 'B' } }
+    }
+    {
+      in: [
+        { do: 'host', points: { v: { kind: 'provider' } } }
+        { do: 'ready', ref: 'provider$a', definition: 'provider', options: { point: 'v', value: 'A' }, order: { band: -1.5e300 } }
+        { do: 'ready', ref: 'provider$b', definition: 'provider', options: { point: 'v', value: 'B' } }
+        { do: 'provider', point: 'v' }
+      ]
+      match: { out: { result: 'B' } }
+    }
+    {
+      in: [
+        { do: 'host', points: { v: { kind: 'provider' } } }
+        { do: 'ready', ref: 'provider$a', definition: 'provider', options: { point: 'v', value: 'A' }, order: { band: -1.5e300 } }
+        { do: 'ready', ref: 'provider$b', definition: 'provider', options: { point: 'v', value: 'B' } }
+        { do: 'shadowed', point: 'v' }
+      ]
+      match: { out: { result: ['provider$a'] } }
+    }
+    {
+      id: 'point/provider#not-a-number'
+      in: [
+        { do: 'host', points: { v: { kind: 'provider' } } }
+        { do: 'ready', ref: 'provider$a', definition: 'provider', options: { point: 'v', value: 'A' }, order: { band: '9' } }
+        { do: 'ready', ref: 'provider$b', definition: 'provider', options: { point: 'v', value: 'B' }, order: { band: 1 } }
+        { do: 'provider', point: 'v' }
+      ]
+      match: { out: { result: 'B' } }
     }
     {
       id: 'point/provider#tie-by-ref'

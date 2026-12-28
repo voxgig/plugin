@@ -137,7 +137,7 @@ class Inst(val host: Host, private val entry: Entry) {
         if (!host.hasPoint(point)) {
             Types.fail("plugin_point_unknown", "no such point: $point", mapOf("point" to point))
         }
-        entry.bindings.add(Binding(ref, point, fn, Types.asInt(band) ?: 0))
+        entry.bindings.add(Binding(ref, point, fn, Types.bandOf(band)))
     }
 
     /** Published for other plugins and for the application (section 11). */
@@ -877,9 +877,9 @@ class Host @JvmOverloads constructor(options: Any? = null) {
             // The band is the INSTANCE's ordering block (section 7), stamped by
             // the host. A plugin passing its own would be ranking itself above
             // the order its document declared.
-            val band = Types.asInt(
+            val band = Types.bandOf(
                 Types.get(entry.order ?: emptyMap<String, Any?>(), "band")
-            ) ?: 0
+            )
             for (b in entry.bindings) {
                 if (b.point == point) out.add(b.copy(band = band))
             }

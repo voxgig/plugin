@@ -123,13 +123,23 @@
       (not= {"a" 1} (get out "conn"))
       (conj "native: a map over a record does not replace it"))))
 
+;; A ratio is a number to clojure, and no JSON document holds one.
+(defn- ratio-band []
+  (let [order (p/resolve-order [{:ref "a" :pos 0 :order {"band" 1}}
+                                {:ref "b" :pos 1 :order {"band" 1/2}}
+                                {:ref "c" :pos 2 :order {}}])]
+    (cond-> []
+      (not= ["c" "b" "a"] (vec order))
+      (conj (str "native: a ratio band orders as " (vec order))))))
+
 (defn -main [& _]
   (let [spec (corpus/corpus)
         all (subjects)
         state (reduce (fn [state [nm subs]] (run-section spec nm subs state))
                       {:failures [] :entries 0}
                       all)
-        failures (concat (:failures state) (coverage spec (:entries state)) (native))]
+        failures (concat (:failures state) (coverage spec (:entries state)) (native)
+                         (ratio-band))]
     (if (empty? failures)
       (do (println (str "clojure: " (:entries state) " corpus entries across "
                         (count all) " sections, all pass"))

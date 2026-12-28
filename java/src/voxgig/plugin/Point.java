@@ -44,16 +44,16 @@ public final class Point {
     public final String ref;
     public final String point;
     public final BindFn func;
-    public long band;
+    public double band;
 
-    public Bound(String ref, String point, BindFn func, long band) {
+    public Bound(String ref, String point, BindFn func, double band) {
       this.ref = ref;
       this.point = point;
       this.func = func;
       this.band = band;
     }
 
-    public Bound withBand(long band) {
+    public Bound withBand(double band) {
       return new Bound(this.ref, this.point, this.func, band);
     }
   }

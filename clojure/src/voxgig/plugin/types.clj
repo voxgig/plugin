@@ -54,15 +54,11 @@
   [v]
   (not (or (nil? v) (false? v))))
 
-(defn asint
-  "An INTEGER, and only when the value is one. Section 7's band is an
-  integer the document wrote as one; `true` and `\"2\"` are not bands, and
-  clojure's `integer?` excludes both."
+(defn band-of
+  "Any number, as the double the canonical takes it for: `true` and
+  `\"2\"` are not bands, and clojure's `number?` excludes both."
   [v]
-  (cond
-    (integer? v) (long v)
-    (and (number? v) (== v (Math/floor (double v)))) (long v)
-    :else nil))
+  (if (number? v) (double v) 0.0))
 
 (defn stable-sort-by
   "A STABLE sort by a key function.

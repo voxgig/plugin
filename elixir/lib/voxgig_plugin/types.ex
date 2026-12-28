@@ -62,16 +62,6 @@ defmodule Voxgig.Plugin.Types do
   def truthy(value), do: not (is_nil(value) or false == value)
 
   @doc """
-  An INTEGER, and only when the value is one. Section 7's band is an
-  integer the document wrote as one; `true` and `"2"` are not bands.
-  """
-  def asint(value) when is_integer(value), do: value
-  def asint(value) when is_float(value) do
-    if value == Float.floor(value), do: trunc(value), else: nil
-  end
-  def asint(_), do: nil
-
-  @doc """
   A STABLE sort by a key function.
 
   Stability is load-bearing, not tidiness: the canonical's comparators fall

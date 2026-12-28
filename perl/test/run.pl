@@ -19,6 +19,7 @@ use Voxgig::Plugin qw(
     parse_ref format_ref check_name check_tag canon_ref
     apply_env parse_range satisfies resolve_capability resolve_graph
     resolve_candidates resolve_from normalize_config resolve_options
+    resolve_order
 );
 
 # A WARNING IS A FAILURE HERE, not a footnote on stderr. Perl's default is
@@ -147,6 +148,32 @@ for my $section (@DRIVER_SECTIONS) {
             report($section, $group, $i, $entry, $why) if defined $why;
         }
     }
+}
+
+# ---- the port's own cases -------------------------------------------
+#
+# What the corpus cannot state, because its reader makes every value anew.
+
+# A band a host made as a number is still one once it has been printed.
+{
+    my $band = 2;
+    my $printed = "$band";
+    my $order = join ',', @{ resolve_order([
+        { ref => 'a', pos => 0, order => { band => $band } },
+        { ref => 'b', pos => 1, order => { band => 1 } },
+    ]) };
+    push @FAILURES, "a band once used as text orders as $order"
+        if 'b,a' ne $order;
+}
+
+# Two whole bands that one double holds tie, as they do in the canonical.
+{
+    my $order = join ',', @{ resolve_order([
+        { ref => 'a', pos => 0, order => { band => 9007199254740993 } },
+        { ref => 'b', pos => 1, order => { band => 9007199254740992 } },
+    ]) };
+    push @FAILURES, "bands past 2^53 that one double holds order as $order"
+        if 'a,b' ne $order;
 }
 
 # ---- coverage -------------------------------------------------------

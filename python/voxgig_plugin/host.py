@@ -18,7 +18,7 @@ will not have JavaScript's event loop.
 from .types import fail
 from .ref import canon_ref, try_ref, format_ref, parse_ref
 from .catalog import make_catalog
-from .order import resolve_order
+from .order import resolve_order, bandof
 from .point import emit as fanout, compose, provider as pickone
 from .export import resolve_export
 from .capability import resolve_capability
@@ -839,8 +839,7 @@ class Host:
             # stamped by the host. A plugin passing its own would be
             # ranking itself above the order its document declared.
             block = entry['order'] or {}
-            band = block.get('band')
-            band = band if isinstance(band, int) and not isinstance(band, bool) else 0
+            band = bandof(block.get('band'))
             for b in entry['bindings']:
                 if b['point'] == point:
                     out.append(dict(b, band=band))

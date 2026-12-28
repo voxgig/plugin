@@ -105,7 +105,7 @@ func rankless(l []Binding) func(i, j int) bool {
 	}
 }
 
-func band(b Binding) int {
+func band(b Binding) float64 {
 	if nil == b.Order || nil == b.Order.Band {
 		return 0
 	}

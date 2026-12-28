@@ -1,6 +1,6 @@
 package voxgig.plugin;
 
-import static voxgig.plugin.Types.asint;
+import static voxgig.plugin.Types.bandof;
 import static voxgig.plugin.Types.details;
 import static voxgig.plugin.Types.fail;
 import static voxgig.plugin.Types.str;
@@ -128,8 +128,7 @@ public final class Inst {
     if (!host.haspoint(point)) {
       fail("plugin_point_unknown", "no such point: " + point, details("point", point));
     }
-    Long value = asint(band);
-    entry.bindings.add(new Point.Bound(ref, point, func, null == value ? 0 : value));
+    entry.bindings.add(new Point.Bound(ref, point, func, bandof(band)));
   }
 
   /** Published for other plugins and for the application (§11). */

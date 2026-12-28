@@ -34,9 +34,9 @@ through `T.stable_sort`, and every walk of a map goes through `T.keys`
 (sorted) or `Host:refs()` (sorted). This is not tidiness: without it a
 teardown order changes between runs of the same process.
 
-**`math.type` distinguishes integer from float; `tonumber` coerces.** §7's
-band is an integer a document wrote as one, so the test is
-`'integer' == math.type(v)`, never `tonumber(v)`.
+**`math.type` answers for a number of either kind; `tonumber` coerces.** A
+band is a number a document wrote as one, so the test is `math.type(v)`,
+never `tonumber(v)`.
 
 What lua gives free: `true == 1` and `1 == '1'` are both false (no
 coercion in `==`), so the type-strict `match` rule needs no guard — unlike
@@ -53,6 +53,9 @@ so `^...$` cannot admit a trailing newline.
 > and each mutation fails its group. Anything else in this list still
 > stands. `doc/plan/handover.md` §18 has the account — including that
 > closing them turned up four defects the corpus could not previously see.
+>
+> **A fourth has gone since.** `order.band` taking a numeric string fails
+> `order/band#not-a-number` and `point/provider#not-a-number`.
 
 Five mutations survive:
 

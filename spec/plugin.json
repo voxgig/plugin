@@ -11244,6 +11244,330 @@
                 ]
               }
             }
+          },
+          {
+            "id": "order/band#fraction",
+            "in": [
+              {
+                "do": "define",
+                "name": "probe"
+              },
+              {
+                "do": "ready",
+                "order": {
+                  "band": 1
+                },
+                "ref": "probe$a"
+              },
+              {
+                "do": "ready",
+                "order": {
+                  "band": 0.5
+                },
+                "ref": "probe$b"
+              },
+              {
+                "do": "ready",
+                "ref": "probe$c"
+              },
+              {
+                "do": "order",
+                "point": "p"
+              }
+            ],
+            "match": {
+              "out": {
+                "result": [
+                  "probe$c",
+                  "probe$b",
+                  "probe$a"
+                ]
+              }
+            }
+          },
+          {
+            "in": [
+              {
+                "do": "define",
+                "name": "probe"
+              },
+              {
+                "do": "ready",
+                "ref": "probe$a"
+              },
+              {
+                "do": "ready",
+                "order": {
+                  "band": -0.5
+                },
+                "ref": "probe$b"
+              },
+              {
+                "do": "order",
+                "point": "p"
+              }
+            ],
+            "match": {
+              "out": {
+                "result": [
+                  "probe$b",
+                  "probe$a"
+                ]
+              }
+            }
+          },
+          {
+            "in": [
+              {
+                "do": "define",
+                "name": "probe"
+              },
+              {
+                "do": "ready",
+                "order": {
+                  "band": 1.5
+                },
+                "ref": "probe$a"
+              },
+              {
+                "do": "ready",
+                "order": {
+                  "band": 1
+                },
+                "ref": "probe$b"
+              },
+              {
+                "do": "order",
+                "point": "p"
+              }
+            ],
+            "match": {
+              "out": {
+                "result": [
+                  "probe$b",
+                  "probe$a"
+                ]
+              }
+            }
+          },
+          {
+            "id": "order/band#past-integer",
+            "in": [
+              {
+                "do": "define",
+                "name": "probe"
+              },
+              {
+                "do": "ready",
+                "order": {
+                  "band": 4000000000
+                },
+                "ref": "probe$a"
+              },
+              {
+                "do": "ready",
+                "order": {
+                  "band": 3000000000
+                },
+                "ref": "probe$b"
+              },
+              {
+                "do": "order",
+                "point": "p"
+              }
+            ],
+            "match": {
+              "out": {
+                "result": [
+                  "probe$b",
+                  "probe$a"
+                ]
+              }
+            }
+          },
+          {
+            "in": [
+              {
+                "do": "define",
+                "name": "probe"
+              },
+              {
+                "do": "ready",
+                "order": {
+                  "band": 1.5e+22
+                },
+                "ref": "probe$a"
+              },
+              {
+                "do": "ready",
+                "order": {
+                  "band": 1.5e+21
+                },
+                "ref": "probe$b"
+              },
+              {
+                "do": "order",
+                "point": "p"
+              }
+            ],
+            "match": {
+              "out": {
+                "result": [
+                  "probe$b",
+                  "probe$a"
+                ]
+              }
+            }
+          },
+          {
+            "in": [
+              {
+                "do": "define",
+                "name": "probe"
+              },
+              {
+                "do": "ready",
+                "order": {
+                  "band": -1.5e+21
+                },
+                "ref": "probe$a"
+              },
+              {
+                "do": "ready",
+                "order": {
+                  "band": -1.5e+22
+                },
+                "ref": "probe$b"
+              },
+              {
+                "do": "order",
+                "point": "p"
+              }
+            ],
+            "match": {
+              "out": {
+                "result": [
+                  "probe$b",
+                  "probe$a"
+                ]
+              }
+            }
+          },
+          {
+            "in": [
+              {
+                "do": "define",
+                "name": "probe"
+              },
+              {
+                "do": "ready",
+                "order": {
+                  "band": 1.5e+300
+                },
+                "ref": "probe$a"
+              },
+              {
+                "do": "ready",
+                "ref": "probe$b"
+              },
+              {
+                "do": "ready",
+                "order": {
+                  "band": -1.5e+300
+                },
+                "ref": "probe$c"
+              },
+              {
+                "do": "order",
+                "point": "p"
+              }
+            ],
+            "match": {
+              "out": {
+                "result": [
+                  "probe$c",
+                  "probe$b",
+                  "probe$a"
+                ]
+              }
+            }
+          },
+          {
+            "id": "order/band#not-a-number",
+            "in": [
+              {
+                "do": "define",
+                "name": "probe"
+              },
+              {
+                "do": "ready",
+                "order": {
+                  "band": "5"
+                },
+                "ref": "probe$a"
+              },
+              {
+                "do": "ready",
+                "order": {
+                  "band": 1
+                },
+                "ref": "probe$b"
+              },
+              {
+                "do": "order",
+                "point": "p"
+              }
+            ],
+            "match": {
+              "out": {
+                "result": [
+                  "probe$a",
+                  "probe$b"
+                ]
+              }
+            }
+          },
+          {
+            "in": [
+              {
+                "do": "define",
+                "name": "probe"
+              },
+              {
+                "do": "ready",
+                "order": {
+                  "band": true
+                },
+                "ref": "probe$a"
+              },
+              {
+                "do": "ready",
+                "order": {
+                  "band": 0.5
+                },
+                "ref": "probe$b"
+              },
+              {
+                "do": "ready",
+                "order": {
+                  "band": -1
+                },
+                "ref": "probe$c"
+              },
+              {
+                "do": "order",
+                "point": "p"
+              }
+            ],
+            "match": {
+              "out": {
+                "result": [
+                  "probe$c",
+                  "probe$a",
+                  "probe$b"
+                ]
+              }
+            }
           }
         ]
       },
@@ -13075,6 +13399,445 @@
                 "result": [
                   "provider$a"
                 ]
+              }
+            }
+          },
+          {
+            "id": "point/provider#fraction",
+            "in": [
+              {
+                "do": "host",
+                "points": {
+                  "v": {
+                    "kind": "provider"
+                  }
+                }
+              },
+              {
+                "definition": "provider",
+                "do": "ready",
+                "options": {
+                  "point": "v",
+                  "value": "A"
+                },
+                "ref": "provider$a"
+              },
+              {
+                "definition": "provider",
+                "do": "ready",
+                "options": {
+                  "point": "v",
+                  "value": "B"
+                },
+                "order": {
+                  "band": 0.5
+                },
+                "ref": "provider$b"
+              },
+              {
+                "do": "provider",
+                "point": "v"
+              }
+            ],
+            "match": {
+              "out": {
+                "result": "B"
+              }
+            }
+          },
+          {
+            "in": [
+              {
+                "do": "host",
+                "points": {
+                  "v": {
+                    "kind": "provider"
+                  }
+                }
+              },
+              {
+                "definition": "provider",
+                "do": "ready",
+                "options": {
+                  "point": "v",
+                  "value": "A"
+                },
+                "ref": "provider$a"
+              },
+              {
+                "definition": "provider",
+                "do": "ready",
+                "options": {
+                  "point": "v",
+                  "value": "B"
+                },
+                "order": {
+                  "band": 0.5
+                },
+                "ref": "provider$b"
+              },
+              {
+                "do": "shadowed",
+                "point": "v"
+              }
+            ],
+            "match": {
+              "out": {
+                "result": [
+                  "provider$a"
+                ]
+              }
+            }
+          },
+          {
+            "in": [
+              {
+                "do": "host",
+                "points": {
+                  "v": {
+                    "kind": "provider"
+                  }
+                }
+              },
+              {
+                "definition": "provider",
+                "do": "ready",
+                "options": {
+                  "point": "v",
+                  "value": "A"
+                },
+                "order": {
+                  "band": -0.5
+                },
+                "ref": "provider$a"
+              },
+              {
+                "definition": "provider",
+                "do": "ready",
+                "options": {
+                  "point": "v",
+                  "value": "B"
+                },
+                "ref": "provider$b"
+              },
+              {
+                "do": "provider",
+                "point": "v"
+              }
+            ],
+            "match": {
+              "out": {
+                "result": "B"
+              }
+            }
+          },
+          {
+            "id": "point/provider#past-integer",
+            "in": [
+              {
+                "do": "host",
+                "points": {
+                  "v": {
+                    "kind": "provider"
+                  }
+                }
+              },
+              {
+                "definition": "provider",
+                "do": "ready",
+                "options": {
+                  "point": "v",
+                  "value": "A"
+                },
+                "order": {
+                  "band": 3000000000
+                },
+                "ref": "provider$a"
+              },
+              {
+                "definition": "provider",
+                "do": "ready",
+                "options": {
+                  "point": "v",
+                  "value": "B"
+                },
+                "order": {
+                  "band": 4000000000
+                },
+                "ref": "provider$b"
+              },
+              {
+                "do": "provider",
+                "point": "v"
+              }
+            ],
+            "match": {
+              "out": {
+                "result": "B"
+              }
+            }
+          },
+          {
+            "in": [
+              {
+                "do": "host",
+                "points": {
+                  "v": {
+                    "kind": "provider"
+                  }
+                }
+              },
+              {
+                "definition": "provider",
+                "do": "ready",
+                "options": {
+                  "point": "v",
+                  "value": "A"
+                },
+                "order": {
+                  "band": 1.5e+21
+                },
+                "ref": "provider$a"
+              },
+              {
+                "definition": "provider",
+                "do": "ready",
+                "options": {
+                  "point": "v",
+                  "value": "B"
+                },
+                "order": {
+                  "band": 1.5e+22
+                },
+                "ref": "provider$b"
+              },
+              {
+                "do": "provider",
+                "point": "v"
+              }
+            ],
+            "match": {
+              "out": {
+                "result": "B"
+              }
+            }
+          },
+          {
+            "in": [
+              {
+                "do": "host",
+                "points": {
+                  "v": {
+                    "kind": "provider"
+                  }
+                }
+              },
+              {
+                "definition": "provider",
+                "do": "ready",
+                "options": {
+                  "point": "v",
+                  "value": "A"
+                },
+                "order": {
+                  "band": -1.5e+22
+                },
+                "ref": "provider$a"
+              },
+              {
+                "definition": "provider",
+                "do": "ready",
+                "options": {
+                  "point": "v",
+                  "value": "B"
+                },
+                "order": {
+                  "band": -1.5e+21
+                },
+                "ref": "provider$b"
+              },
+              {
+                "do": "provider",
+                "point": "v"
+              }
+            ],
+            "match": {
+              "out": {
+                "result": "B"
+              }
+            }
+          },
+          {
+            "in": [
+              {
+                "do": "host",
+                "points": {
+                  "v": {
+                    "kind": "provider"
+                  }
+                }
+              },
+              {
+                "definition": "provider",
+                "do": "ready",
+                "options": {
+                  "point": "v",
+                  "value": "A"
+                },
+                "ref": "provider$a"
+              },
+              {
+                "definition": "provider",
+                "do": "ready",
+                "options": {
+                  "point": "v",
+                  "value": "B"
+                },
+                "order": {
+                  "band": 1.5e+300
+                },
+                "ref": "provider$b"
+              },
+              {
+                "do": "provider",
+                "point": "v"
+              }
+            ],
+            "match": {
+              "out": {
+                "result": "B"
+              }
+            }
+          },
+          {
+            "in": [
+              {
+                "do": "host",
+                "points": {
+                  "v": {
+                    "kind": "provider"
+                  }
+                }
+              },
+              {
+                "definition": "provider",
+                "do": "ready",
+                "options": {
+                  "point": "v",
+                  "value": "A"
+                },
+                "order": {
+                  "band": -1.5e+300
+                },
+                "ref": "provider$a"
+              },
+              {
+                "definition": "provider",
+                "do": "ready",
+                "options": {
+                  "point": "v",
+                  "value": "B"
+                },
+                "ref": "provider$b"
+              },
+              {
+                "do": "provider",
+                "point": "v"
+              }
+            ],
+            "match": {
+              "out": {
+                "result": "B"
+              }
+            }
+          },
+          {
+            "in": [
+              {
+                "do": "host",
+                "points": {
+                  "v": {
+                    "kind": "provider"
+                  }
+                }
+              },
+              {
+                "definition": "provider",
+                "do": "ready",
+                "options": {
+                  "point": "v",
+                  "value": "A"
+                },
+                "order": {
+                  "band": -1.5e+300
+                },
+                "ref": "provider$a"
+              },
+              {
+                "definition": "provider",
+                "do": "ready",
+                "options": {
+                  "point": "v",
+                  "value": "B"
+                },
+                "ref": "provider$b"
+              },
+              {
+                "do": "shadowed",
+                "point": "v"
+              }
+            ],
+            "match": {
+              "out": {
+                "result": [
+                  "provider$a"
+                ]
+              }
+            }
+          },
+          {
+            "id": "point/provider#not-a-number",
+            "in": [
+              {
+                "do": "host",
+                "points": {
+                  "v": {
+                    "kind": "provider"
+                  }
+                }
+              },
+              {
+                "definition": "provider",
+                "do": "ready",
+                "options": {
+                  "point": "v",
+                  "value": "A"
+                },
+                "order": {
+                  "band": "9"
+                },
+                "ref": "provider$a"
+              },
+              {
+                "definition": "provider",
+                "do": "ready",
+                "options": {
+                  "point": "v",
+                  "value": "B"
+                },
+                "order": {
+                  "band": 1
+                },
+                "ref": "provider$b"
+              },
+              {
+                "do": "provider",
+                "point": "v"
+              }
+            ],
+            "match": {
+              "out": {
+                "result": "B"
               }
             }
           },

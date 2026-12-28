@@ -83,7 +83,7 @@ public extension Value {
 
     var asMap: [String: Value] { if case .map(let m) = self { return m }; return [:] }
 
-    /// An INTEGER, and only when the value is one. Section 7's band is an
+    /// An INTEGER, and only when the value is one. A merge depth is an
     /// integer the document wrote as one, and every number here is a `Double`,
     /// so the test is "a whole double" - `true` and `"2"` are neither and
     /// reach neither branch. `Int(n)` ends the process beyond `Int`'s range,

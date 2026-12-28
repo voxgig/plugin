@@ -14,7 +14,7 @@ pub struct Bound {
     pub eref: String,
     pub point: String,
     pub func: BindFn,
-    pub band: i64,
+    pub band: f64,
 }
 
 pub const MODES: [&str; 4] = ["emit", "parallel", "serial", "bail"];

@@ -17,9 +17,12 @@ list.
 **Every number is a `Double`.** Not an `Integer`, not a `Long`, anywhere
 in the value model — `Integer.valueOf(1).equals(Double.valueOf(1))` is
 false, and one stray boxed int would fail a corpus entry with a message
-that looks like a logic bug. `Types.asint` is the *reader* for the places
-that need an integer (a band, a `$MERGE: {deep: n}`), and it returns null
-for anything that is not an integral `Double`.
+that looks like a logic bug. `Types.asint` is the *reader* for the place
+that needs an integer (a `$MERGE: {deep: n}`), and it returns null for
+anything that is not an integral `Double`. A band is the exception:
+`Types.bandof` takes any `Number`, because a host builds its document
+from Java's own types and an `Integer` band read as 0 orders wrongly
+without a word.
 
 **Every map is a `TreeMap`.** `Json.parse` builds them, `Types.newmap`
 builds them, and the sorted iteration order is what the status map, the
@@ -53,6 +56,10 @@ serializable class) and was fixed rather than suppressed.
 > and each mutation fails its group. Anything else in this list still
 > stands. `doc/plan/handover.md` §18 has the account — including that
 > closing them turned up four defects the corpus could not previously see.
+>
+> **A fourth has gone since.** `Order.band` taking a numeric string or a
+> boolean fails `order/band#not-a-number` and
+> `point/provider#not-a-number`.
 
 Three mutations survive, and all three are gaps the php, perl and rust
 ports found independently:

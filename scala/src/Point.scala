@@ -21,7 +21,7 @@ final case class Binding(
     ref: String,
     point: String,
     fn: (Option[Value => Value], Value) => Value,
-    band: Int
+    band: Double
 )
 
 /** The winner and the losers on a provider point. */
@@ -98,7 +98,8 @@ object Point {
       )
     }
 
-    val ranked = Types.stableSortBy(bindings)(b => List(KNum(-b.band), KText(b.ref)))
+    // Zero less the band, not its negation, which gives zero two signs.
+    val ranked = Types.stableSortBy(bindings)(b => List(KNum(0.0 - b.band), KText(b.ref)))
     Picked(Some(ranked.head), ranked.tail.map(_.ref))
   }
 }

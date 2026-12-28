@@ -24,7 +24,7 @@ data class Binding(
     val ref: String,
     val point: String,
     val fn: BindingFn,
-    val band: Int
+    val band: Double
 )
 
 /** The winner and the losers on a provider point. */
@@ -115,7 +115,8 @@ object Point {
             )
         }
 
-        val ranked = Types.stableSortBy(bindings) { listOf(-it.band, it.ref) }
+        // Zero less the band, not its negation, which gives zero two signs.
+        val ranked = Types.stableSortBy(bindings) { listOf(0.0 - it.band, it.ref) }
         return Picked(ranked[0], ranked.drop(1).map { it.ref })
     }
 }

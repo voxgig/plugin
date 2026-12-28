@@ -73,6 +73,36 @@ namespace Voxgig.Plugin.Test
             return out_;
         }
 
+        // A host builds a document from C#'s own number types. The corpus
+        // reader makes a double of every number, so no entry holds another.
+        private static void HostBands()
+        {
+            var twos = new object[]
+            {
+                2, 2L, 2f, 2m, (short)2, (byte)2, 2u, 2ul, 2.0,
+            };
+            foreach (var two in twos)
+            {
+                var bindings = new List<Order.Binding>
+                {
+                    new Order.Binding("a", 0, Banded(two)),
+                    new Order.Binding("b", 1, Banded(1.0)),
+                };
+                var order = string.Join(",", Order.ResolveOrder(bindings, null));
+                if ("b,a" != order)
+                {
+                    FAILURES.Add("native: a band of " + two.GetType().Name + " 2 orders as " + order);
+                }
+            }
+        }
+
+        private static object Banded(object band)
+        {
+            var block = Types.NewMap();
+            block["band"] = band;
+            return block;
+        }
+
         public static int Main(string[] args)
         {
             Func<object, object> parse = e => Refs.ParseRef(Types.Get(e, "in"));
@@ -176,6 +206,8 @@ namespace Voxgig.Plugin.Test
                     }
                 }
             }
+
+            HostBands();
 
             // ---- coverage ---------------------------------------------
             //

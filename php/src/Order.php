@@ -113,15 +113,28 @@ function resolve_order(array $bindings, ?array $pin = null): array
 
 /**
  * @param array<string,mixed> $binding
+ * @return int|float
  */
-function order_band(array $binding): int
+function order_band(array $binding)
 {
     $block = $binding['order'] ?? [];
-    $value = is_array($block) ? ($block['band'] ?? null) : null;
-    // `is_int` and not `is_numeric`: §7's band is an integer, and PHP
-    // reads `true` as neither an int nor a float, so the boolean case
-    // falls out here the way it does in ruby.
-    return is_int($value) ? $value : 0;
+    return band_of(is_array($block) ? ($block['band'] ?? null) : null);
+}
+
+/**
+ * Any number, as the canonical takes it. Not `is_numeric`, which reads
+ * the text `"5"` as one.
+ *
+ * @param mixed $value
+ * @return int|float
+ */
+function band_of($value)
+{
+    // A whole number past 2^53 is the double nearest it, as in the canonical.
+    if (is_int($value) && abs($value) > 2 ** 53) {
+        return (float) $value;
+    }
+    return is_int($value) || is_float($value) ? $value : 0;
 }
 
 /**

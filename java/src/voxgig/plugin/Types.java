@@ -106,10 +106,10 @@ public final class Types {
   }
 
   /**
-   * An INTEGER, and only when the value is one. §7's band is an integer
-   * the document wrote as one; {@code true} and {@code "2"} are not bands,
-   * and a port that coerced them would accept documents the canonical
-   * rejects.
+   * An INTEGER, and only when the value is one. A merge depth is an
+   * integer the document wrote as one; {@code true} and {@code "2"} are
+   * not, and a port that coerced them would accept documents the
+   * canonical rejects.
    */
   public static Long asint(Object value) {
     Double n = num(value);
@@ -117,6 +117,16 @@ public final class Types {
       return null;
     }
     return (long) (double) n;
+  }
+
+  /**
+   * A band: any number, as the double the canonical takes it for. A host
+   * builds a document from Java's own number types, so this is the one
+   * reader that takes them all. {@code true} and {@code "2"} are not
+   * bands.
+   */
+  public static double bandof(Object value) {
+    return value instanceof Number ? ((Number) value).doubleValue() : 0;
   }
 
   /** The value at a key, or null. Absence and null read the same here. */

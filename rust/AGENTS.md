@@ -24,9 +24,10 @@ suite reports as "the process died" rather than "this entry disagrees".
 `undefined !== x`, use `has`. `config_pick` and `load`'s options clearing
 both turn on it, and `declare/clear#empty-options` catches the second.
 
-**`as_int` is Num-and-integral on purpose.** §7's band is an integer a
+**`as_int` is Num-and-integral on purpose.** A merge depth is an integer a
 document wrote as one; `true` is a `Bool` and `"2"` a `Str`, and neither is
-a band. Do not "helpfully" coerce.
+a depth. Do not "helpfully" coerce. A band is read with `as_num`, by the
+same rule: any `Num`, and nothing else.
 
 **No crate may be added.** `[dependencies]` is empty and §16 says it stays
 empty. If something needs JSON, it is in `value.rs`; if something needs a
@@ -65,7 +66,7 @@ Three mutations survive, and none is a licence to relax the code:
   `Rc<RefCell<_>>` so the registry, the `Inst` a callback holds, and any
   closure that captured it all see one set of values.
 - The driver's probe closures capture the `Inst` that owns them — an `Rc`
-  cycle that is never collected. Deliberate, bounded (607 entries and the
+  cycle that is never collected. Deliberate, bounded (626 entries and the
   process exits), and said out loud in `tests/support/driver.rs`.
 - `make build` is a real compile, so a type error in a file no test
   exercises still fails.
