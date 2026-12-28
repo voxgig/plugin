@@ -107,26 +107,60 @@ defmodule Voxgig.Plugin.Json do
   defp chars(<<c::utf8, rest::binary>>, acc), do: chars(rest, [<<c::utf8>> | acc])
   defp chars("", _), do: raise(ArgumentError, "unterminated string")
 
+  # JSON's number and nothing wider: String.to_integer takes 01 and +1, and
+  # String.to_float wants a fraction before an exponent.
   defp number(text) do
-    {digits, rest} = numchars(text, [])
-    body = digits |> Enum.reverse() |> IO.iodata_to_binary()
+    {sign, rest} =
+      case text do
+        "-" <> rest -> {"-", rest}
+        _ -> {"", text}
+      end
 
-    cond do
-      "" == body ->
-        raise ArgumentError, "unexpected input at #{String.slice(text, 0, 20)}"
+    {int, rest} =
+      case rest do
+        "0" <> rest -> {"0", rest}
+        _ -> digits(rest, "")
+      end
 
-      String.contains?(body, [".", "e", "E"]) ->
-        {String.to_float(body), rest}
+    if "" == int do
+      raise ArgumentError, "unexpected input at #{String.slice(text, 0, 20)}"
+    end
 
-      true ->
-        {String.to_integer(body), rest}
+    {frac, rest} = fraction(rest)
+    {exp, rest} = exponent(rest)
+
+    if "" == frac and "" == exp do
+      {String.to_integer(sign <> int), rest}
+    else
+      frac = if "" == frac, do: "0", else: frac
+      {String.to_float(sign <> int <> "." <> frac <> exp), rest}
     end
   end
 
-  defp numchars(<<c, rest::binary>>, acc)
-       when c in ?0..?9 or c in [?-, ?+, ?., ?e, ?E] do
-    numchars(rest, [<<c>> | acc])
+  defp digits(<<c, rest::binary>>, acc) when c in ?0..?9, do: digits(rest, acc <> <<c>>)
+  defp digits(text, acc), do: {acc, text}
+
+  defp fraction("." <> rest = text) do
+    case digits(rest, "") do
+      {"", _} -> {"", text}
+      found -> found
+    end
   end
 
-  defp numchars(text, acc), do: {acc, text}
+  defp fraction(text), do: {"", text}
+
+  defp exponent(<<e, rest::binary>> = text) when e in [?e, ?E] do
+    {sign, rest} =
+      case rest do
+        <<s, rest::binary>> when s in [?+, ?-] -> {<<s>>, rest}
+        _ -> {"", rest}
+      end
+
+    case digits(rest, "") do
+      {"", _} -> {"", text}
+      {exp, rest} -> {"e" <> sign <> exp, rest}
+    end
+  end
+
+  defp exponent(text), do: {"", text}
 end

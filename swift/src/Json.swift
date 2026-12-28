@@ -176,20 +176,35 @@ public enum Json {
             return code
         }
 
+        /// JSON's number and nothing wider: `Double(_:)` takes 01, +1, 1. and .5.
         mutating func number() throws -> Value {
             let start = at
-            while at < chars.count, Json.isNumeric(chars[at]) { at += 1 }
-            guard start != at, let n = Double(String(String.UnicodeScalarView(chars[start ..< at])))
-            else {
+            if at < chars.count, chars[at] == "-" { at += 1 }
+            if at < chars.count, chars[at] == "0" {
+                at += 1
+            } else if digits() == 0 {
                 throw PluginError("plugin_json", "unexpected input at \(at)", [:])
+            }
+            if at < chars.count, chars[at] == "." {
+                at += 1
+                if digits() == 0 { throw PluginError("plugin_json", "bad number at \(start)", [:]) }
+            }
+            if at < chars.count, chars[at] == "e" || chars[at] == "E" {
+                at += 1
+                if at < chars.count, chars[at] == "+" || chars[at] == "-" { at += 1 }
+                if digits() == 0 { throw PluginError("plugin_json", "bad number at \(start)", [:]) }
+            }
+            guard let n = Double(String(String.UnicodeScalarView(chars[start ..< at]))) else {
+                throw PluginError("plugin_json", "bad number at \(start)", [:])
             }
             return .num(n)
         }
-    }
 
-    static func isNumeric(_ c: Unicode.Scalar) -> Bool {
-        return ("0" ... "9").contains(c) ||
-            c == "-" || c == "+" || c == "." || c == "e" || c == "E"
+        mutating func digits() -> Int {
+            let from = at
+            while at < chars.count, ("0" ... "9").contains(chars[at]) { at += 1 }
+            return at - from
+        }
     }
 }
 

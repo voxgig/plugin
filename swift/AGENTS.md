@@ -29,6 +29,18 @@ three are the state machine, and value semantics there would mean a callback
 mutating a copy nobody reads back. A `Catalog` is a class for the same reason:
 the driver's §6.5 nest case adds to a live host's.
 
+**What is data is `Sendable`; the classes are not.** `make test` builds the
+library and `test/swift6/Shared.swift` in Swift 6's language mode, with
+warnings as errors. A new public type that is plain data conforms to
+`Sendable`, and a callback a definition carries is `@Sendable`. Do not make
+`Host`, `Inst`, `Entry` or `Catalog` conform: none has a lock.
+
+**`Definition`'s `init` is `@preconcurrency`, and its properties are not.**
+Swift 5.10 refuses a `@Sendable` closure that changes a captured `var`, and
+the attribute spares a caller in Swift 5's mode that. On a property it makes
+Swift 5.10 warn that a `var` whose callback is assigned was never mutated, so
+it stays off those.
+
 **A closure cannot mutate a captured `var`.** The idempotence flag on a release
 handle is a `Flag` box for that reason — swift captures by value, and a `var`
 captured by two closures would give each its own.

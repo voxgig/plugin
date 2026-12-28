@@ -140,14 +140,31 @@ object Json {
       out.toString
     }
 
+    /** JSON's number and nothing wider: `toDouble` takes 01, +1, 1. and .5. */
     def number(): Value = {
       val start = at
-      while (at < chars.length && isNumeric(chars(at))) at += 1
-      if (start == at) Types.fail("plugin_json", "unexpected input at " + at)
+      if (at < chars.length && chars(at) == '-') at += 1
+      if (at < chars.length && chars(at) == '0') {
+        at += 1
+      } else if (digits() == 0) {
+        Types.fail("plugin_json", "unexpected input at " + at)
+      }
+      if (at < chars.length && chars(at) == '.') {
+        at += 1
+        if (digits() == 0) Types.fail("plugin_json", "bad number at " + start)
+      }
+      if (at < chars.length && (chars(at) == 'e' || chars(at) == 'E')) {
+        at += 1
+        if (at < chars.length && (chars(at) == '+' || chars(at) == '-')) at += 1
+        if (digits() == 0) Types.fail("plugin_json", "bad number at " + start)
+      }
       VNum(new String(chars, start, at - start).toDouble)
     }
 
-    def isNumeric(c: Char): Boolean =
-      c.isDigit || c == '-' || c == '+' || c == '.' || c == 'e' || c == 'E'
+    def digits(): Int = {
+      val from = at
+      while (at < chars.length && chars(at) >= '0' && chars(at) <= '9') at += 1
+      at - from
+    }
   }
 }
