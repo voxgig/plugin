@@ -147,6 +147,33 @@ fn driverSubject(group: []const u8) ?corpus.Subject {
     return subDrive;
 }
 
+// --- json: an escaped surrogate, paired or alone ----------------------
+
+/// JSON libraries differ on a lone half, so the corpus holds none and the
+/// reader is asked here.
+fn surrogates(tally: *corpus.Tally) void {
+    const cases = [_][2][]const u8{
+        .{ "\\ud83d\\ude00", "\u{1F600}" },
+        .{ "\\ud83d", "\u{FFFD}" },
+        .{ "\\ude00", "\u{FFFD}" },
+        .{ "\\ud83d\\n", "\u{FFFD}\n" },
+        .{ "\\ud83d\\u0041", "\u{FFFD}A" },
+        .{ "\\ud83dA", "\u{FFFD}A" },
+        .{ "\\ud83d\\ud83d\\ude00", "\u{FFFD}\u{1F600}" },
+        .{ "\\ud83d\\u00", "refused" },
+    };
+
+    for (cases) |case| {
+        const text = v.print("\"{s}\"", .{case[0]});
+        var err: []const u8 = "";
+        const read = v.parse(text, &err);
+        const got: []const u8 = if (read == null) "refused" else v.asStr(read);
+        if (std.mem.eql(u8, case[1], got)) continue;
+        tally.failures += 1;
+        say("json: {s} is read as {s}, want {s}\n", .{ text, got, case[1] });
+    }
+}
+
 /// The sections driven by a direct function call.
 const PURE = [_][]const u8{
     "ref", "version", "capability", "resolve", "env", "config", "graph",
@@ -238,6 +265,7 @@ fn run() void {
     corpus.runSection(&tally, "env", envSubject);
     corpus.runSection(&tally, "config", configSubject);
     corpus.runSection(&tally, "graph", graphSubject);
+    surrogates(&tally);
 
     for (DRIVER) |s| corpus.runSection(&tally, s, driverSubject);
 

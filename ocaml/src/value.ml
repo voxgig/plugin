@@ -249,6 +249,20 @@ let parse text =
     done;
     !acc
   in
+  (* The rest of a \u escape as one code point. A high surrogate joins the
+     low one escaped after it; a half on its own is U+FFFD. *)
+  let unicode () =
+    let cp = hex4 () in
+    let after = !i in
+    let high = 0xD800 <= cp && cp <= 0xDBFF in
+    let lo = if high && lit "\\u" then hex4 () else 0 in
+    if 0xDC00 <= lo && lo <= 0xDFFF then
+      0x10000 + ((cp - 0xD800) lsl 10) + (lo - 0xDC00)
+    else begin
+      i := after;
+      if 0xD800 <= cp && cp <= 0xDFFF then 0xFFFD else cp
+    end
+  in
   let pstring () =
     if !i >= n || '"' <> text.[!i] then fail "expected a string";
     incr i;
@@ -273,19 +287,7 @@ let parse text =
         | 't' -> Buffer.add_char buf '\t'
         | 'b' -> Buffer.add_char buf '\b'
         | 'f' -> Buffer.add_char buf '\012'
-        | 'u' ->
-          let hi = hex4 () in
-          let cp =
-            if 0xD800 <= hi && hi <= 0xDBFF && !i + 1 < n && '\\' = text.[!i]
-               && 'u' = text.[!i + 1]
-            then begin
-              i := !i + 2;
-              let lo = hex4 () in
-              0x10000 + ((hi - 0xD800) lsl 10) + (lo - 0xDC00)
-            end
-            else hi
-          in
-          utf8 buf cp
+        | 'u' -> utf8 buf (unicode ())
         | _ -> fail "bad escape"
       end
     done;

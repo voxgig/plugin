@@ -340,6 +340,30 @@ private def strToFloat? (s : String) : Option Float :=
           some (if neg then -x else x)
 
 
+/-- Four hex digits as one UTF-16 code unit. -/
+private def readHex4 (cs : List Char) : Option (Nat × List Char) :=
+  match cs with
+  | a :: b :: c :: d :: rest => do
+    let x ← hexVal a
+    let y ← hexVal b
+    let z ← hexVal c
+    let w ← hexVal d
+    some (x * 4096 + y * 256 + z * 16 + w, rest)
+  | _ => none
+
+/-- The rest of a `\u` escape as one character. A high surrogate joins the
+low one escaped after it; a half on its own is U+FFFD. -/
+private def readUnicode (cs : List Char) : Option (Char × List Char) := do
+  let (code, rest) ← readHex4 cs
+  if 0xD800 ≤ code && code ≤ 0xDBFF then
+    if let '\\' :: 'u' :: more := rest then
+      if let some (low, left) := readHex4 more then
+        if 0xDC00 ≤ low && low ≤ 0xDFFF then
+          return (Char.ofNat (0x10000 + (code - 0xD800) * 0x400 + (low - 0xDC00)), left)
+  if 0xD800 ≤ code && code ≤ 0xDFFF then
+    return ('\uFFFD', rest)
+  return (Char.ofNat code, rest)
+
 private partial def parseStringChars (cs : List Char) (acc : List Char)
     : Except String (String × List Char) :=
   match cs with
@@ -356,23 +380,9 @@ private partial def parseStringChars (cs : List Char) (acc : List Char)
     | 'b' => parseStringChars rest (Char.ofNat 8 :: acc)
     | 'f' => parseStringChars rest (Char.ofNat 12 :: acc)
     | 'u' =>
-      match rest with
-      | a :: b :: c :: d :: more =>
-        match hexVal a, hexVal b, hexVal c, hexVal d with
-        | some x, some y, some z, some w =>
-          let hi := x * 4096 + y * 256 + z * 16 + w
-          if 0xD800 ≤ hi && hi ≤ 0xDBFF then
-            match more with
-            | '\\' :: 'u' :: a2 :: b2 :: c2 :: d2 :: more2 =>
-              match hexVal a2, hexVal b2, hexVal c2, hexVal d2 with
-              | some x2, some y2, some z2, some w2 =>
-                let lo := x2 * 4096 + y2 * 256 + z2 * 16 + w2
-                parseStringChars more2 (Char.ofNat (0x10000 + (hi - 0xD800) * 1024 + (lo - 0xDC00)) :: acc)
-              | _, _, _, _ => .error "bad \\u escape"
-            | _ => parseStringChars more (Char.ofNat hi :: acc)
-          else parseStringChars more (Char.ofNat hi :: acc)
-        | _, _, _, _ => .error "bad \\u escape"
-      | _ => .error "bad \\u escape"
+      match readUnicode rest with
+      | some (c, more) => parseStringChars more (c :: acc)
+      | none => .error "bad \\u escape"
     | _ => .error "bad escape"
   | c :: rest => parseStringChars rest (c :: acc)
 
