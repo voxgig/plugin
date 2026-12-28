@@ -1684,6 +1684,45 @@ primary: env: {
       match: { out: { options: { r: { n: 'Infinity' } } } } }
     { in: { refs: ['r'], env: { VOXGIG_PLUGIN_R_N: '-Infinity' } }
       match: { out: { options: { r: { n: '-Infinity' } } } } }
+
+    # A NUMBER IS JSON'S AND NOTHING WIDER: a language's own number reader
+    # takes `01`, `+1`, `1.` and `.5`, which the canonical keeps as text.
+    { id: 'env/value#not-json-numbers'
+      in: { refs: ['r'], env: { VOXGIG_PLUGIN_R_N: '01' } }
+      match: { out: { options: { r: { n: '01' } } } } }
+    { in: { refs: ['r'], env: { VOXGIG_PLUGIN_R_N: '-01' } }
+      match: { out: { options: { r: { n: '-01' } } } } }
+    { in: { refs: ['r'], env: { VOXGIG_PLUGIN_R_N: '+1' } }
+      match: { out: { options: { r: { n: '+1' } } } } }
+    { in: { refs: ['r'], env: { VOXGIG_PLUGIN_R_N: '1.' } }
+      match: { out: { options: { r: { n: '1.' } } } } }
+    { in: { refs: ['r'], env: { VOXGIG_PLUGIN_R_N: '.5' } }
+      match: { out: { options: { r: { n: '.5' } } } } }
+    { in: { refs: ['r'], env: { VOXGIG_PLUGIN_R_N: '1e' } }
+      match: { out: { options: { r: { n: '1e' } } } } }
+    { in: { refs: ['r'], env: { VOXGIG_PLUGIN_R_N: '1.e2' } }
+      match: { out: { options: { r: { n: '1.e2' } } } } }
+    { in: { refs: ['r'], env: { VOXGIG_PLUGIN_R_N: '0x10' } }
+      match: { out: { options: { r: { n: '0x10' } } } } }
+    { in: { refs: ['r'], env: { VOXGIG_PLUGIN_R_N: '-' } }
+      match: { out: { options: { r: { n: '-' } } } } }
+
+    # A fraction, an exponent and the space around a value are JSON.
+    { id: 'env/value#json-numbers'
+      in: { refs: ['r'], env: { VOXGIG_PLUGIN_R_N: '1.5' } }
+      match: { out: { options: { r: { n: 1.5 } } } } }
+    { in: { refs: ['r'], env: { VOXGIG_PLUGIN_R_N: '-0.25' } }
+      match: { out: { options: { r: { n: -0.25 } } } } }
+    { in: { refs: ['r'], env: { VOXGIG_PLUGIN_R_N: '1e2' } }
+      match: { out: { options: { r: { n: 100 } } } } }
+    { in: { refs: ['r'], env: { VOXGIG_PLUGIN_R_N: '1.5E-2' } }
+      match: { out: { options: { r: { n: 0.015 } } } } }
+    { in: { refs: ['r'], env: { VOXGIG_PLUGIN_R_N: ' 7 ' } }
+      match: { out: { options: { r: { n: 7 } } } } }
+    { in: { refs: ['r'], env: { VOXGIG_PLUGIN_R_N: '0' } }
+      match: { out: { options: { r: { n: 0 } } } } }
+    { in: { refs: ['r'], env: { VOXGIG_PLUGIN_R_N: '1e+2' } }
+      match: { out: { options: { r: { n: 100 } } } } }
   ]
 
 

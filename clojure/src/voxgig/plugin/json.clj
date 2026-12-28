@@ -38,16 +38,18 @@
                 (recur (+ at 2) b))))
         :else (do (.append b c) (recur (inc at) b))))))
 
-(defn- parse-number [^String s at]
-  (let [end (loop [i at]
-              (if (and (< i (count s))
-                       (or (Character/isDigit (.charAt s i))
-                           (contains? #{\- \+ \. \e \E} (.charAt s i))))
-                (recur (inc i))
-                i))
-        body (subs s at end)]
-    (when (empty? body) (throw (ex-info (str "unexpected input at " at) {})))
-    [(if (re-find #"[.eE]" body) (Double/parseDouble body) (Long/parseLong body)) end]))
+(def ^:private json-number
+  #"-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][-+]?[0-9]+)?")
+
+(defn- parse-number
+  "JSON's number and nothing wider: the JVM's own readers take 01, +1, 1.
+  and .5."
+  [^String s at]
+  (let [m (doto (re-matcher json-number s) (.region at (count s)))]
+    (when-not (.lookingAt m) (throw (ex-info (str "unexpected input at " at) {})))
+    (let [body (.group m)]
+      [(if (re-find #"[.eE]" body) (Double/parseDouble body) (Long/parseLong body))
+       (.end m)])))
 
 (defn- parse-seq
   "Both containers, since the only differences are the closing character

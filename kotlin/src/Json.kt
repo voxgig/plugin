@@ -223,16 +223,31 @@ object Json {
             }
         }
 
+        /** JSON's number and nothing wider: `toDouble` takes 01, +1, 1. and .5. */
         fun number(): Double {
             val start = at
-            while (at < chars.size &&
-                (chars[at].isDigit() || '-' == chars[at] || '+' == chars[at] ||
-                    '.' == chars[at] || 'e' == chars[at] || 'E' == chars[at])
-            ) {
+            if (at < chars.size && '-' == chars[at]) at++
+            if (at < chars.size && '0' == chars[at]) {
                 at++
+            } else if (0 == digits()) {
+                throw IllegalArgumentException("unexpected input at $at")
             }
-            if (start == at) throw IllegalArgumentException("unexpected input at $at")
+            if (at < chars.size && '.' == chars[at]) {
+                at++
+                if (0 == digits()) throw IllegalArgumentException("bad number at $start")
+            }
+            if (at < chars.size && ('e' == chars[at] || 'E' == chars[at])) {
+                at++
+                if (at < chars.size && ('+' == chars[at] || '-' == chars[at])) at++
+                if (0 == digits()) throw IllegalArgumentException("bad number at $start")
+            }
             return String(chars, start, at - start).toDouble()
+        }
+
+        fun digits(): Int {
+            val from = at
+            while (at < chars.size && chars[at] in '0'..'9') at++
+            return at - from
         }
     }
 }
