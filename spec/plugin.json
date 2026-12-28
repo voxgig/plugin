@@ -8683,6 +8683,26 @@
                 }
               }
             }
+          },
+          {
+            "id": "env/value#past-range",
+            "in": {
+              "env": {
+                "VOXGIG_PLUGIN_R_N": "1e-400"
+              },
+              "refs": [
+                "r"
+              ]
+            },
+            "match": {
+              "out": {
+                "options": {
+                  "r": {
+                    "n": 0
+                  }
+                }
+              }
+            }
           }
         ]
       }

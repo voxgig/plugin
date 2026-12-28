@@ -15,6 +15,8 @@ defmodule Voxgig.Plugin.Json do
   # Beyond this a double no longer holds every whole number.
   @exact 9_007_199_254_740_992
 
+  @past Integer.pow(2, 1024)
+
   @doc "Parse a JSON document. Raises on malformed input."
   def parse(text) do
     {value, rest} = value(skipws(text))
@@ -136,7 +138,7 @@ defmodule Voxgig.Plugin.Json do
       {whole(sign <> int), rest}
     else
       frac = if "" == frac, do: "0", else: frac
-      {String.to_float(sign <> int <> "." <> frac <> exp), rest}
+      {double(sign <> int <> "." <> frac <> exp), rest}
     end
   end
 
@@ -144,7 +146,15 @@ defmodule Voxgig.Plugin.Json do
   # integer would keep exactly is rounded as one.
   defp whole(text) do
     n = String.to_integer(text)
-    if abs(n) > @exact, do: String.to_float(text <> ".0"), else: n
+    if abs(n) > @exact, do: double(text <> ".0"), else: n
+  end
+
+  # No BEAM float is infinite, so a number past a double's range is an
+  # integer past every double.
+  defp double(text) do
+    String.to_float(text)
+  rescue
+    ArgumentError -> if String.starts_with?(text, "-"), do: -@past, else: @past
   end
 
   defp digits(<<c, rest::binary>>, acc) when c in ?0..?9, do: digits(rest, acc <> <<c>>)

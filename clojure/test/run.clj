@@ -132,6 +132,21 @@
       (not= ["c" "b" "a"] (vec order))
       (conj (str "native: a ratio band orders as " (vec order))))))
 
+;; JSON cannot state an infinite number, so the corpus holds none.
+(defn- past-range []
+  (let [value #(get-in (p/apply-env {"env" {"VOXGIG_PLUGIN_R_N" %} "refs" ["r"]})
+                       ["options" "r" "n"])
+        text #(try (t/encode %) (catch Exception e (str "throws " (.getMessage e))))
+        want [["1e999" "null"] ["-1e999" "null"] ["1e21" "1e+21"]
+              ["-1.5e300" "-1.5e+300"] ["10000000000000000000" "10000000000000000000"]
+              ["9223372036854775807" "9223372036854776000"]]]
+    (cond-> (vec (for [[in out] want :when (not= out (text (value in)))]
+                   (str "past range: " in " is written as " (text (value in)))))
+      (not= Double/POSITIVE_INFINITY (value "1e999"))
+      (conj (str "past range: 1e999 is read as " (pr-str (value "1e999"))))
+      (not= Double/NEGATIVE_INFINITY (value "-1e999"))
+      (conj (str "past range: -1e999 is read as " (pr-str (value "-1e999")))))))
+
 (defn -main [& _]
   (let [spec (corpus/corpus)
         all (subjects)
@@ -139,7 +154,7 @@
                       {:failures [] :entries 0}
                       all)
         failures (concat (:failures state) (coverage spec (:entries state)) (native)
-                         (ratio-band))]
+                         (ratio-band) (past-range))]
     (if (empty? failures)
       (do (println (str "clojure: " (:entries state) " corpus entries across "
                         (count all) " sections, all pass"))

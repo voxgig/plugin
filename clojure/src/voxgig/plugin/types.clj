@@ -113,6 +113,22 @@
           (.append b c))))
     (str b)))
 
+;; The first double past every long.
+(def ^:private long-edge 9.223372036854775808E18)
+
+(defn- number-text
+  "A double as the canonical writes it where Java's way differs: none for
+  an infinite one, and a whole one past a long in full below 1e21 and
+  with an exponent from there."
+  [^double d]
+  (cond
+    (or (Double/isInfinite d) (Double/isNaN d)) "null"
+    (not (== d (Math/floor d))) (str d)
+    (and (<= (- long-edge) d) (< d long-edge)) (str (long d))
+    (< (Math/abs d) 1e21) (str (.toBigInteger (java.math.BigDecimal. (str d))))
+    :else (let [[mantissa exponent] (clojure.string/split (str d) #"E")]
+            (str (clojure.string/replace mantissa #"\.0$" "") "e+" exponent))))
+
 (defn encode
   "COMPACT JSON. A number that is a whole double renders without its
   fraction, so `1.0` and `1` spell the same - the corpus writes both and a
@@ -124,8 +140,7 @@
     (false? v) "false"
     (string? v) (str "\"" (escape v) "\"")
     (integer? v) (str v)
-    (number? v) (let [d (double v)]
-                  (if (== d (Math/floor d)) (str (long d)) (str d)))
+    (number? v) (number-text (double v))
     (map? v) (str "{" (clojure.string/join
                        ","
                        (map #(str "\"" (escape (str %)) "\":" (encode (clojure.core/get v %)))

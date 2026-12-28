@@ -128,6 +128,8 @@ defmodule Voxgig.Plugin.Types do
   def message(error) when is_exception(error), do: Exception.message(error)
   def message(other), do: inspect(other)
 
+  @past Integer.pow(2, 1024)
+
   @doc """
   Compact JSON, map keys in sorted order.
 
@@ -138,6 +140,8 @@ defmodule Voxgig.Plugin.Types do
   def encode(true), do: "true"
   def encode(false), do: "false"
 
+  # An integer past every double stands for an infinite one.
+  def encode(value) when is_integer(value) and (value >= @past or value <= -@past), do: "null"
   def encode(value) when is_integer(value), do: Integer.to_string(value)
 
   def encode(value) when is_float(value) do

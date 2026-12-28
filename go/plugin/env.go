@@ -2,7 +2,9 @@ package plugin
 
 import (
 	"encoding/json"
+	"io"
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -143,9 +145,34 @@ func splitlist(v string) []string {
 }
 
 func parsevalue(v string) any {
+	dec := json.NewDecoder(strings.NewReader(v))
+	dec.UseNumber()
+
 	var out any
-	if err := json.Unmarshal([]byte(v), &out); nil != err {
+	if err := dec.Decode(&out); nil != err {
 		return v
 	}
-	return out
+	if _, err := dec.Token(); io.EOF != err {
+		return v
+	}
+	return doubles(out)
+}
+
+// doubles reads each number as JSON.parse does. encoding/json refuses a
+// document that holds one past a double's range, which is infinite there.
+func doubles(v any) any {
+	switch n := v.(type) {
+	case json.Number:
+		f, _ := strconv.ParseFloat(string(n), 64)
+		return f
+	case []any:
+		for i := range n {
+			n[i] = doubles(n[i])
+		}
+	case map[string]any:
+		for k := range n {
+			n[k] = doubles(n[k])
+		}
+	}
+	return v
 }

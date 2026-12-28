@@ -1845,6 +1845,12 @@ primary: env: {
       match: { out: { options: { r: { n: 1.2345678901234568e21 } } } } }
     { in: { refs: ['r'], env: { VOXGIG_PLUGIN_R_N: '0.12345678901234567890123' } }
       match: { out: { options: { r: { n: 0.12345678901234568 } } } } }
+
+    # Too small for a double is 0. Too large is infinite, which JSON
+    # cannot state here, so each port's own tests hold it.
+    { id: 'env/value#past-range'
+      in: { refs: ['r'], env: { VOXGIG_PLUGIN_R_N: '1e-400' } }
+      match: { out: { options: { r: { n: 0 } } } } }
   ]
 
 
