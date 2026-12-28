@@ -22,6 +22,12 @@ value that is not JSON as the text it was, so `value::parse` scans a
 number itself before it converts it. It refuses a raw control character
 in a string, and `json()` writes a number that is not finite as `null`.
 
+**`json()` lays a number out as `JSON.stringify` does.** `{}` never writes
+an exponent, so 1e21 would be 22 digits where the canonical writes `1e+21`,
+and an error's message carries a value as `json()` writes it. The writer
+takes the fewest digits that read back and adds an exponent from 1e21 up
+and below 1e-6.
+
 ## Layout
 
 | | |
