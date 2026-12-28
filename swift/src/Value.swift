@@ -17,7 +17,7 @@
 /// javascript, `1` and `1.0` are the same value there, and a port that split
 /// them would disagree with the corpus on which of two spellings a document
 /// used.
-public enum Value {
+public enum Value: @unchecked Sendable {
     case null
     case bool(Bool)
     case num(Double)
@@ -29,6 +29,10 @@ public enum Value {
     /// a plugin export "a client" - a thing the library never inspects - and
     /// in a statically typed port that needs an escape hatch. It is never
     /// produced by the parser and never compared as data.
+    ///
+    /// It is also why `Sendable` is unchecked above: the other cases are plain
+    /// data, and this object is safe between threads only if its exporter
+    /// made it so.
     case opaque(AnyObject)
 }
 

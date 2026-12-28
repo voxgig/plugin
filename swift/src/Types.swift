@@ -98,7 +98,7 @@ public enum Types {
 /// A sort key element. A key is a list of numbers, strings and nested lists,
 /// which is what lets `Capability.rankKey` express "absent version sorts last"
 /// as a leading flag rather than as a comparator.
-public enum SortKey {
+public enum SortKey: Sendable {
     case num(Double)
     case text(String)
     case list([SortKey])

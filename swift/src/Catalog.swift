@@ -39,22 +39,27 @@ public final class Catalog {
 /// an `.opaque` per callback and a cast at every call. The shape is the same
 /// one every port has - a name, four lifecycle callbacks, `reconfigure`, and an
 /// option shape - written in the type system rather than in a comment.
-public struct Definition {
+public struct Definition: Sendable {
     public let name: String
-    public var define: ((Inst) throws -> Void)?
-    public var activate: ((Inst) throws -> Void)?
-    public var deactivate: ((Inst) throws -> Void)?
-    public var close: ((Inst) throws -> Void)?
-    public var reconfigure: ((Inst, Value, Value) throws -> Void)?
+    // `@Sendable`, so that one definition can back hosts on several threads.
+    public var define: (@Sendable (Inst) throws -> Void)?
+    public var activate: (@Sendable (Inst) throws -> Void)?
+    public var deactivate: (@Sendable (Inst) throws -> Void)?
+    public var close: (@Sendable (Inst) throws -> Void)?
+    public var reconfigure: (@Sendable (Inst, Value, Value) throws -> Void)?
     public var shape: Value
 
+    // `@preconcurrency`, so that a caller in Swift 5's mode passes the
+    // closures it always could. Swift 5.10 refuses, in a `@Sendable` closure,
+    // a captured variable that it changes.
+    @preconcurrency
     public init(
         name: String,
-        define: ((Inst) throws -> Void)? = nil,
-        activate: ((Inst) throws -> Void)? = nil,
-        deactivate: ((Inst) throws -> Void)? = nil,
-        close: ((Inst) throws -> Void)? = nil,
-        reconfigure: ((Inst, Value, Value) throws -> Void)? = nil,
+        define: (@Sendable (Inst) throws -> Void)? = nil,
+        activate: (@Sendable (Inst) throws -> Void)? = nil,
+        deactivate: (@Sendable (Inst) throws -> Void)? = nil,
+        close: (@Sendable (Inst) throws -> Void)? = nil,
+        reconfigure: (@Sendable (Inst, Value, Value) throws -> Void)? = nil,
         shape: Value = .null
     ) {
         self.name = name
@@ -66,7 +71,7 @@ public struct Definition {
         self.shape = shape
     }
 
-    public func callback(_ at: String) -> ((Inst) throws -> Void)? {
+    public func callback(_ at: String) -> (@Sendable (Inst) throws -> Void)? {
         switch at {
         case "define": return define
         case "activate": return activate

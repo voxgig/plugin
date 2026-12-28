@@ -24,7 +24,7 @@
 /// carry across twenty ports.
 
 /// One node of the requirement graph. An internal shape, never a corpus value.
-public struct GraphNode {
+public struct GraphNode: Sendable {
     public let ref: String
     public let provides: [String]
     public let requires: [Value]

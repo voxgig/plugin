@@ -18,9 +18,9 @@
 SWIFTC ?= swiftc
 MODULE = VoxgigPlugin
 
-.PHONY: test build inspect clean
+.PHONY: test build six inspect clean
 
-test: build
+test: build six
 	@LD_LIBRARY_PATH=build ./build/run
 
 build:
@@ -31,6 +31,26 @@ build:
 	@$(SWIFTC) -warnings-as-errors -I build -L build -l$(MODULE) \
 	  test/*.swift -o build/run
 	@echo "swift: $$(ls src/*.swift test/*.swift | wc -l) files compile"
+
+# Swift 6's language mode makes it an error to share a value between threads
+# unless its type is Sendable. The library, and a client that keeps a
+# definition as a constant, are built in that mode. Swift 5.10 has no such
+# mode, so there the build is skipped.
+SIX := $(shell echo 'let x = 1' | $(SWIFTC) -swift-version 6 -typecheck - >/dev/null 2>&1 && echo yes)
+
+six:
+ifeq ($(SIX),yes)
+	@mkdir -p build/six
+	@$(SWIFTC) -swift-version 6 -warnings-as-errors -emit-module -emit-library \
+	  -module-name $(MODULE) -o build/six/lib$(MODULE).so \
+	  -emit-module-path build/six/$(MODULE).swiftmodule src/*.swift
+	@$(SWIFTC) -swift-version 6 -warnings-as-errors -parse-as-library \
+	  -module-name Shared -I build/six -emit-object -o build/six/Shared.o \
+	  test/swift6/*.swift
+	@echo "swift: the library and a client of it build in Swift 6's language mode"
+else
+	@echo "swift: this compiler has no Swift 6 language mode; that build is skipped"
+endif
 
 inspect:
 	@$(SWIFTC) --version | head -1
