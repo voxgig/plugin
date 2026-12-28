@@ -150,15 +150,7 @@ impl Value {
         match self {
             Value::Null => out.push_str("null"),
             Value::Bool(b) => out.push_str(if *b { "true" } else { "false" }),
-            Value::Num(n) => {
-                if !n.is_finite() {
-                    out.push_str("null");
-                } else if n.fract() == 0.0 && n.abs() < 1e15 {
-                    let _ = write!(out, "{}", *n as i64);
-                } else {
-                    let _ = write!(out, "{}", n);
-                }
-            }
+            Value::Num(n) => write_number(*n, out),
             Value::Str(s) => write_string(s, out),
             Value::List(l) => {
                 out.push('[');
@@ -203,6 +195,55 @@ fn write_string(s: &str, out: &mut String) {
         }
     }
     out.push('"');
+}
+
+/// A number as `JSON.stringify` lays it out: the fewest digits that read
+/// back, and an exponent only from 1e21 up and below 1e-6. `{}` never writes
+/// an exponent.
+fn write_number(n: f64, out: &mut String) {
+    if !n.is_finite() {
+        out.push_str("null");
+        return;
+    }
+    if 0.0 == n {
+        out.push('0');
+        return;
+    }
+
+    let shortest = format!("{:e}", n.abs());
+    let (mantissa, exponent) = shortest.split_once('e').unwrap_or((&shortest, "0"));
+    let digits: String = mantissa.chars().filter(|c| '.' != *c).collect();
+    let count = digits.len() as i32;
+    let point = exponent.parse::<i32>().unwrap_or(0) + 1;
+
+    if n < 0.0 {
+        out.push('-');
+    }
+    if count <= point && point <= 21 {
+        out.push_str(&digits);
+        for _ in count..point {
+            out.push('0');
+        }
+    } else if 0 < point && point <= 21 {
+        out.push_str(&digits[..point as usize]);
+        out.push('.');
+        out.push_str(&digits[point as usize..]);
+    } else if -6 < point && point <= 0 {
+        out.push_str("0.");
+        for _ in point..0 {
+            out.push('0');
+        }
+        out.push_str(&digits);
+    } else {
+        out.push_str(&digits[..1]);
+        if 1 < count {
+            out.push('.');
+            out.push_str(&digits[1..]);
+        }
+        out.push('e');
+        out.push(if 0 < point { '+' } else { '-' });
+        let _ = write!(out, "{}", (point - 1).abs());
+    }
 }
 
 // ---------------------------------------------------------------------

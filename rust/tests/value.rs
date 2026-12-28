@@ -5,6 +5,7 @@
 
 use std::collections::BTreeMap;
 
+use voxgig_plugin::config::check_shape;
 use voxgig_plugin::env::apply_env;
 use voxgig_plugin::value::{self, Value};
 
@@ -92,5 +93,45 @@ fn an_environment_value_that_is_not_json_stays_text() {
             Value::Num(n) => assert!(want == n, "{:?} became {}", text, n),
             other => panic!("{:?} became {}", text, other.json()),
         }
+    }
+}
+
+#[test]
+fn a_number_is_written_as_the_canonical_lays_it_out() {
+    for (text, want) in [
+        ("1e21", "1e+21"),
+        ("1.5e300", "1.5e+300"),
+        ("1.7976931348623157e308", "1.7976931348623157e+308"),
+        ("1e-7", "1e-7"),
+        ("-1.5e-7", "-1.5e-7"),
+        ("5e-324", "5e-324"),
+        ("123456789012345680000", "123456789012345680000"),
+        ("1e20", "100000000000000000000"),
+        ("9007199254740993", "9007199254740992"),
+        ("0.000001", "0.000001"),
+        ("0.0000012", "0.0000012"),
+        ("0.1", "0.1"),
+        ("100", "100"),
+        ("-2.5", "-2.5"),
+        ("-0", "0"),
+    ] {
+        let read = value::parse(text).expect("JSON");
+        assert!(want == read.json(), "{} is written as {}", text, read.json());
+    }
+
+    assert!("0.30000000000000004" == Value::Num(0.1 + 0.2).json());
+}
+
+#[test]
+fn an_error_carries_a_number_as_the_canonical_writes_it() {
+    let shape = value::parse("{\"m\":{\"$MERGE\":{\"deep\":1e-7}}}").expect("JSON");
+    match check_shape(&shape) {
+        Err(raised) => assert!(
+            "plugin/plugin_shape_invalid: invalid $MERGE deep at m: 1e-7 [key=\"m\"]"
+                == raised.message,
+            "{}",
+            raised.message
+        ),
+        Ok(()) => panic!("a deep of 1e-7 is accepted"),
     }
 }
