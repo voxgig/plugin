@@ -1813,6 +1813,27 @@ primary: env: {
       match: { out: { options: { r: { n: 0 } } } } }
     { in: { refs: ['r'], env: { VOXGIG_PLUGIN_R_N: '1e+2' } }
       match: { out: { options: { r: { n: 100 } } } } }
+
+    # A NUMBER IS A DOUBLE, wherever it sits: a port whose own integers
+    # stay exact where a double cannot rounds as the canonical does.
+    { id: 'env/value#past-2-53'
+      in: { refs: ['r'], env: { VOXGIG_PLUGIN_R_N: '9007199254740993' } }
+      match: { out: { options: { r: { n: 9.007199254740992e15 } } } } }
+    { in: { refs: ['r'], env: { VOXGIG_PLUGIN_R_N: '-9007199254740993' } }
+      match: { out: { options: { r: { n: -9.007199254740992e15 } } } } }
+    { in: { refs: ['r'], env: { VOXGIG_PLUGIN_R_N: '18014398509481985' } }
+      match: { out: { options: { r: { n: 1.8014398509481984e16 } } } } }
+    { in: { refs: ['r'], env: { VOXGIG_PLUGIN_R_N: '[9007199254740993]' } }
+      match: { out: { options: { r: { n: [9.007199254740992e15] } } } } }
+    { in: { refs: ['r'], env: { VOXGIG_PLUGIN_R_N: '{"a":9007199254740993}' } }
+      match: { out: { options: { r: { n: { a: 9.007199254740992e15 } } } } } }
+    { id: 'env/value#past-64-bits'
+      in: { refs: ['r'], env: { VOXGIG_PLUGIN_R_N: '1000000000000000000001' } }
+      match: { out: { options: { r: { n: 1e21 } } } } }
+    { in: { refs: ['r'], env: { VOXGIG_PLUGIN_R_N: '-1000000000000000000001' } }
+      match: { out: { options: { r: { n: -1e21 } } } } }
+    { in: { refs: ['r'], env: { VOXGIG_PLUGIN_R_N: '{"a":1000000000000000000001}' } }
+      match: { out: { options: { r: { n: { a: 1e21 } } } } } }
   ]
 
 

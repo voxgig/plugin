@@ -195,5 +195,26 @@ function env_parsevalue($value)
         return $value;
     }
     $parsed = json_decode($value, true);
-    return JSON_ERROR_NONE === json_last_error() ? $parsed : $value;
+    return JSON_ERROR_NONE === json_last_error() ? env_doubles($parsed) : $value;
+}
+
+/** Beyond this a double no longer holds every whole number. */
+const ENV_EXACT = 9007199254740992;
+
+/**
+ * `JSON.parse` reads every number as a double, so a whole number an int
+ * would keep exactly is rounded as one.
+ *
+ * @param mixed $value
+ * @return mixed
+ */
+function env_doubles($value)
+{
+    if (is_int($value)) {
+        return $value > ENV_EXACT || $value < -ENV_EXACT ? (float) $value : $value;
+    }
+    if (is_array($value)) {
+        return array_map(__NAMESPACE__ . '\\env_doubles', $value);
+    }
+    return $value;
 }

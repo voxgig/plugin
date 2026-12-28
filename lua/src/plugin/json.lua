@@ -126,6 +126,18 @@ local function parselist(s, at)
   end
 end
 
+-- Beyond this a double no longer holds every whole number.
+local EXACT = 9007199254740992
+
+-- `JSON.parse` reads every number as a double, so a whole number an
+-- integer would keep exactly is rounded as one.
+local function double(n)
+  if 'integer' == math.type(n) and (EXACT < n or n < -EXACT) then
+    return n + 0.0
+  end
+  return n
+end
+
 local function literal(s, at, word, value)
   if word ~= s:sub(at, at + #word - 1) then
     error('bad literal at ' .. at, 0)
@@ -149,7 +161,7 @@ parsevalue = function(s, at)
   end
   body = body .. (s:match('^%.[0-9]+', at + #body) or '')
   body = body .. (s:match('^[eE][-+]?[0-9]+', at + #body) or '')
-  return tonumber(body), at + #body
+  return double(tonumber(body)), at + #body
 end
 
 function M.parse(text)

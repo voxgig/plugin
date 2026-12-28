@@ -12,6 +12,9 @@ defmodule Voxgig.Plugin.Json do
 
   alias Voxgig.Plugin.Types
 
+  # Beyond this a double no longer holds every whole number.
+  @exact 9_007_199_254_740_992
+
   @doc "Parse a JSON document. Raises on malformed input."
   def parse(text) do
     {value, rest} = value(skipws(text))
@@ -130,11 +133,18 @@ defmodule Voxgig.Plugin.Json do
     {exp, rest} = exponent(rest)
 
     if "" == frac and "" == exp do
-      {String.to_integer(sign <> int), rest}
+      {whole(sign <> int), rest}
     else
       frac = if "" == frac, do: "0", else: frac
       {String.to_float(sign <> int <> "." <> frac <> exp), rest}
     end
+  end
+
+  # `JSON.parse` reads every number as a double, so a whole number an
+  # integer would keep exactly is rounded as one.
+  defp whole(text) do
+    n = String.to_integer(text)
+    if abs(n) > @exact, do: String.to_float(text <> ".0"), else: n
   end
 
   defp digits(<<c, rest::binary>>, acc) when c in ?0..?9, do: digits(rest, acc <> <<c>>)

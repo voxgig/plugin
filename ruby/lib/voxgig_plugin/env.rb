@@ -133,8 +133,22 @@ module VoxgigPlugin
   # cost of being wrong about that is every environment scalar silently
   # becoming a string.
   def self.env_parsevalue(value)
-    JSON.parse(value, quirks_mode: true)
+    env_doubles(JSON.parse(value, quirks_mode: true))
   rescue StandardError
     value
+  end
+
+  # Beyond this a double no longer holds every whole number.
+  ENV_EXACT = 2**53
+
+  # `JSON.parse` reads every number as a double, so a whole number an
+  # Integer would keep exactly is rounded as one.
+  def self.env_doubles(value)
+    case value
+    when Integer then value.abs > ENV_EXACT ? value.to_f : value
+    when Array then value.map { |v| env_doubles(v) }
+    when Hash then value.transform_values { |v| env_doubles(v) }
+    else value
+    end
   end
 end
