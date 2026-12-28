@@ -311,26 +311,41 @@ public final class Json {
       throw new IllegalArgumentException("unterminated string");
     }
 
+    /** JSON's number and nothing wider: {@code Double.valueOf} takes 01, +1, 1. and .5. */
     Object number() {
       int start = at;
       if (at < chars.length && '-' == chars[at]) {
         at++;
       }
-      while (at < chars.length
-          && (Character.isDigit(chars[at])
-              || '.' == chars[at]
-              || 'e' == chars[at]
-              || 'E' == chars[at]
-              || '+' == chars[at]
-              || '-' == chars[at])) {
+      if (at < chars.length && '0' == chars[at]) {
+        at++;
+      } else if (0 == digits()) {
+        throw new IllegalArgumentException("bad number at " + start);
+      }
+      if (at < chars.length && '.' == chars[at]) {
+        at++;
+        if (0 == digits()) {
+          throw new IllegalArgumentException("bad number at " + start);
+        }
+      }
+      if (at < chars.length && ('e' == chars[at] || 'E' == chars[at])) {
+        at++;
+        if (at < chars.length && ('+' == chars[at] || '-' == chars[at])) {
+          at++;
+        }
+        if (0 == digits()) {
+          throw new IllegalArgumentException("bad number at " + start);
+        }
+      }
+      return Double.valueOf(new String(chars, start, at - start));
+    }
+
+    int digits() {
+      int from = at;
+      while (at < chars.length && '0' <= chars[at] && chars[at] <= '9') {
         at++;
       }
-      String text = new String(chars, start, at - start);
-      try {
-        return Double.valueOf(text);
-      } catch (NumberFormatException e) {
-        throw new IllegalArgumentException("bad number " + text + " at " + start);
-      }
+      return at - from;
     }
   }
 }

@@ -297,6 +297,7 @@ namespace Voxgig.Plugin
             throw new ArgumentException("unterminated string");
         }
 
+        // JSON's number and nothing wider: double.Parse takes 01, +1, 1. and .5.
         private static object ParseNumber(string s, ref int at)
         {
             var start = at;
@@ -304,20 +305,48 @@ namespace Voxgig.Plugin
             {
                 at++;
             }
-            while (at < s.Length
-                   && (char.IsDigit(s[at]) || '.' == s[at] || 'e' == s[at] || 'E' == s[at]
-                       || '+' == s[at] || '-' == s[at]))
+            if (at < s.Length && '0' == s[at])
             {
                 at++;
             }
-            var text = s.Substring(start, at - start);
+            else if (0 == Digits(s, ref at))
+            {
+                throw new ArgumentException("bad number at " + start);
+            }
+            if (at < s.Length && '.' == s[at])
+            {
+                at++;
+                if (0 == Digits(s, ref at))
+                {
+                    throw new ArgumentException("bad number at " + start);
+                }
+            }
+            if (at < s.Length && ('e' == s[at] || 'E' == s[at]))
+            {
+                at++;
+                if (at < s.Length && ('+' == s[at] || '-' == s[at]))
+                {
+                    at++;
+                }
+                if (0 == Digits(s, ref at))
+                {
+                    throw new ArgumentException("bad number at " + start);
+                }
+            }
             // INVARIANT culture: a machine whose decimal separator is a
             // comma would otherwise parse `1.5` as 15.
-            if (!double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var n))
+            return double.Parse(
+                s.Substring(start, at - start), NumberStyles.Float, CultureInfo.InvariantCulture);
+        }
+
+        private static int Digits(string s, ref int at)
+        {
+            var from = at;
+            while (at < s.Length && '0' <= s[at] && s[at] <= '9')
             {
-                throw new ArgumentException("bad number " + text + " at " + start);
+                at++;
             }
-            return n;
+            return at - from;
         }
     }
 }
