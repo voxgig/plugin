@@ -30,7 +30,7 @@ defmodule Run do
         run_section(spec, name, subjects, failures, entries)
       end)
 
-    failures = failures ++ coverage(spec, entries) ++ native() ++ surrogates() ++ pastrange()
+    failures = failures ++ coverage(spec, entries) ++ native() ++ surrogates() ++ pastrange() ++ pastbands()
     report(failures, entries, length(sections()))
   end
 
@@ -207,6 +207,56 @@ defmodule Run do
     |> add([true] != Enum.map(List.wrap(value.("[1E+400]")), above), "past range: a number in a list is not above every double")
     |> add("null" != Plugin.Json.encode(value.("1e999")), "past range: 1e999 is not written as null")
     |> add(1.7976931348623157e308 != value.("1.7976931348623157e308"), "past range: the largest double is not itself")
+  end
+
+  # Two whole bands past every double are both infinite to the canonical,
+  # so they tie. The corpus states no number that large.
+  defp pastbands do
+    huge = Integer.pow(10, 400)
+    vast = Integer.pow(10, 401)
+    past = Integer.pow(2, 1024)
+
+    order = fn first, second ->
+      out =
+        Driver.drive([
+          %{"do" => "define", "name" => "probe"},
+          %{"do" => "ready", "ref" => "probe$a", "order" => %{"band" => first}},
+          %{"do" => "ready", "ref" => "probe$b", "order" => %{"band" => second}},
+          %{"do" => "order", "point" => "p"}
+        ])
+
+      Enum.join(List.wrap(out["result"]), ",")
+    end
+
+    provider = fn ref, value, band ->
+      %{"do" => "ready", "ref" => ref, "definition" => "provider",
+        "options" => %{"point" => "v", "value" => value}, "order" => %{"band" => band}}
+    end
+
+    pick = fn first, second ->
+      out =
+        Driver.drive([
+          %{"do" => "host", "points" => %{"v" => %{"kind" => "provider"}}},
+          provider.("provider$a", "A", first),
+          provider.("provider$b", "B", second),
+          %{"do" => "provider", "point" => "v"}
+        ])
+
+      out["result"]
+    end
+
+    tied = "probe$a,probe$b"
+
+    []
+    |> add(tied != order.(vast, huge), "past bands: 10^401 and 10^400 order as #{order.(vast, huge)}")
+    |> add(tied != order.(-huge, -vast), "past bands: -10^400 and -10^401 order as #{order.(-huge, -vast)}")
+    |> add(tied != order.(huge, past), "past bands: 10^400 and 2^1024 order as #{order.(huge, past)}")
+    |> add(tied != order.(-past, -huge), "past bands: -2^1024 and -10^400 order as #{order.(-past, -huge)}")
+    |> add("probe$b,probe$a" != order.(huge, 1.7976931348623157e308), "past bands: 10^400 does not run after the greatest double")
+    |> add("A" != pick.(huge, vast), "past bands: 10^400 and 10^401 pick #{inspect(pick.(huge, vast))}")
+    |> add("A" != pick.(-vast, -huge), "past bands: -10^401 and -10^400 pick #{inspect(pick.(-vast, -huge))}")
+    |> add("A" != pick.(past, huge), "past bands: 2^1024 and 10^400 pick #{inspect(pick.(past, huge))}")
+    |> add("A" != pick.(huge, 1.7976931348623157e308), "past bands: 10^400 does not win over the greatest double")
   end
 
   defp add(list, true, message), do: list ++ [message]
