@@ -120,7 +120,7 @@ partial def instBind (h : HostState) (e : InstState) (point : String)
       (details1 "point" (.str point))
   e.bindings.set ((← e.bindings.get) ++
     [{ ref := e.ref, point := point,
-       band := if band.isNum then band.asNum else 0.0, hook := hook, chain := chain }])
+       band := orderBand band, hook := hook, chain := chain }])
 
 partial def instAcquire (h : HostState) (e : InstState) : PluginM Nat := do
   -- §8.1: resources are "acquired during `activate` — the scope's actual

@@ -216,6 +216,8 @@ object Run {
             failures.add("native: a band of negative zero picks ${tied.winner?.ref}")
         }
 
+        nanBands(keep)
+
         if (failures.isEmpty()) {
             println("kotlin: $ranEntries corpus entries across $ranSections sections, all pass")
             exitProcess(0)
@@ -223,5 +225,77 @@ object Run {
         for (f in failures) System.err.println(f)
         System.err.println("\nkotlin: ${failures.size} failure(s) of $ranEntries entries")
         exitProcess(1)
+    }
+    // JSON cannot state NaN, so the corpus holds no band of it.
+    private fun nanBands(keep: BindingFn) {
+        val nan = Double.NaN
+
+        fun order(vararg given: List<Any?>): String = Plugin.resolveOrder(
+            given.map {
+                OrderNode(it[0] as String, it[1] as Int, if (2 < it.size) mapOf("band" to it[2]) else null)
+            }
+        ).joinToString(" ")
+
+        fun pick(vararg given: Pair<String, Double>): String {
+            val out = Point.pointProvider(
+                given.map { Binding(it.first, "v", keep, it.second) },
+                mapOf("kind" to "provider")
+            )
+            return "${out.winner?.ref} over ${out.shadowed.joinToString(" ")}"
+        }
+
+        fun hosted(bands: List<Pair<String, Double>>, last: String): String {
+            val cmds = mutableListOf<Any?>(
+                mapOf("do" to "host", "points" to mapOf("v" to mapOf("kind" to "provider")))
+            )
+            for ((name, band) in bands) {
+                cmds.add(
+                    mapOf(
+                        "do" to "ready", "ref" to "provider\$$name", "definition" to "provider",
+                        "options" to mapOf("point" to "v", "value" to name.uppercase()),
+                        "order" to mapOf("band" to band)
+                    )
+                )
+            }
+            cmds.add(mapOf("do" to last, "point" to "v"))
+            val result = Driver.drive(cmds)["result"]
+            return if (result is List<*>) result.joinToString(" ") else result.toString()
+        }
+
+        val first = listOf("a" to nan, "b" to 1.0, "c" to 0.0)
+        val second = listOf("a" to 1.0, "b" to nan, "c" to 0.0)
+        val third = listOf("a" to nan, "b" to -1.0)
+
+        val cases: List<Triple<String, String, () -> String>> = listOf(
+            Triple("order: 1 then NaN", "a b") { order(listOf("b", 1, 1.0), listOf("a", 0, nan)) },
+            Triple("order: NaN twice", "a b") { order(listOf("b", 1, nan), listOf("a", 0, nan)) },
+            Triple("order: 1, NaN, 0", "b c a") {
+                order(listOf("a", 0, 1.0), listOf("b", 1, nan), listOf("c", 2, 0.0))
+            },
+            Triple("order: NaN twice and none", "a b c") {
+                order(listOf("b", 1, nan), listOf("c", 2, nan), listOf("a", 0))
+            },
+            Triple("order: NaN then -1", "b a") { order(listOf("a", 0, nan), listOf("b", 1, -1.0)) },
+            Triple("pick: NaN twice", "a over b") { pick("b" to nan, "a" to nan) },
+            Triple("pick: 1, NaN, 2", "b over c a") { pick("c" to 1.0, "a" to nan, "b" to 2.0) },
+            Triple("pick: -1 then NaN", "a over b") { pick("b" to -1.0, "a" to nan) },
+            Triple("host NaN, 1, 0: order", "provider\$a provider\$c provider\$b") { hosted(first, "order") },
+            Triple("host NaN, 1, 0: provider", "B") { hosted(first, "provider") },
+            Triple("host NaN, 1, 0: shadowed", "provider\$a provider\$c") { hosted(first, "shadowed") },
+            Triple("host 1, NaN, 0: order", "provider\$b provider\$c provider\$a") { hosted(second, "order") },
+            Triple("host 1, NaN, 0: provider", "A") { hosted(second, "provider") },
+            Triple("host 1, NaN, 0: shadowed", "provider\$b provider\$c") { hosted(second, "shadowed") },
+            Triple("host NaN, -1: order", "provider\$b provider\$a") { hosted(third, "order") },
+            Triple("host NaN, -1: provider", "A") { hosted(third, "provider") },
+            Triple("host NaN, -1: shadowed", "provider\$b") { hosted(third, "shadowed") }
+        )
+        for ((name, want, run) in cases) {
+            val got = try {
+                run()
+            } catch (e: Exception) {
+                "raised ${e.javaClass.simpleName}: ${e.message}"
+            }
+            if (want != got) failures.add("nan band: $name: got $got, want $want")
+        }
     }
 }

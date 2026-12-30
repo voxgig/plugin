@@ -264,6 +264,73 @@ if (['a', 'b'] !== $tied) {
         . implode(',', $tied);
 }
 
+// JSON cannot state NaN, so the corpus holds no band of it.
+$nanorder = static function (array ...$given): string {
+    $bindings = [];
+    foreach ($given as $one) {
+        $binding = ['ref' => $one[0], 'pos' => $one[1]];
+        if (2 < count($one)) {
+            $binding['order'] = ['band' => $one[2]];
+        }
+        $bindings[] = $binding;
+    }
+    return implode(' ', \Voxgig\Plugin\resolve_order($bindings));
+};
+
+$nanpick = static function (array ...$given): string {
+    $bindings = [];
+    foreach ($given as $one) {
+        $bindings[] = ['ref' => $one[0], 'point' => 'v', 'fn' => null, 'band' => $one[1]];
+    }
+    $out = \Voxgig\Plugin\point_provider($bindings, ['kind' => 'provider']);
+    return $out['winner']['ref'] . ' over ' . implode(' ', $out['shadowed']);
+};
+
+$nanhost = static function (array $bands, string $last): string {
+    $cmds = [['do' => 'host', 'points' => ['v' => ['kind' => 'provider']]]];
+    foreach ($bands as $name => $band) {
+        $cmds[] = ['do' => 'ready', 'ref' => 'provider$' . $name, 'definition' => 'provider',
+                   'options' => ['point' => 'v', 'value' => strtoupper($name)],
+                   'order' => ['band' => $band]];
+    }
+    $cmds[] = ['do' => $last, 'point' => 'v'];
+    $result = Driver::drive($cmds)['result'];
+    return is_array($result) ? implode(' ', $result) : (string) $result;
+};
+
+$first = ['a' => NAN, 'b' => 1, 'c' => 0];
+$second = ['a' => 1, 'b' => NAN, 'c' => 0];
+$third = ['a' => NAN, 'b' => -1];
+
+foreach ([
+    ['order: 1 then NaN', 'a b', static fn () => $nanorder(['b', 1, 1], ['a', 0, NAN])],
+    ['order: NaN twice', 'a b', static fn () => $nanorder(['b', 1, NAN], ['a', 0, NAN])],
+    ['order: 1, NaN, 0', 'b c a', static fn () => $nanorder(['a', 0, 1], ['b', 1, NAN], ['c', 2, 0])],
+    ['order: NaN twice and none', 'a b c', static fn () => $nanorder(['b', 1, NAN], ['c', 2, NAN], ['a', 0])],
+    ['order: NaN then -1', 'b a', static fn () => $nanorder(['a', 0, NAN], ['b', 1, -1])],
+    ['pick: NaN twice', 'a over b', static fn () => $nanpick(['b', NAN], ['a', NAN])],
+    ['pick: 1, NaN, 2', 'b over c a', static fn () => $nanpick(['c', 1], ['a', NAN], ['b', 2])],
+    ['pick: -1 then NaN', 'a over b', static fn () => $nanpick(['b', -1], ['a', NAN])],
+    ['host NaN, 1, 0: order', 'provider$a provider$c provider$b', static fn () => $nanhost($first, 'order')],
+    ['host NaN, 1, 0: provider', 'B', static fn () => $nanhost($first, 'provider')],
+    ['host NaN, 1, 0: shadowed', 'provider$a provider$c', static fn () => $nanhost($first, 'shadowed')],
+    ['host 1, NaN, 0: order', 'provider$b provider$c provider$a', static fn () => $nanhost($second, 'order')],
+    ['host 1, NaN, 0: provider', 'A', static fn () => $nanhost($second, 'provider')],
+    ['host 1, NaN, 0: shadowed', 'provider$b provider$c', static fn () => $nanhost($second, 'shadowed')],
+    ['host NaN, -1: order', 'provider$b provider$a', static fn () => $nanhost($third, 'order')],
+    ['host NaN, -1: provider', 'A', static fn () => $nanhost($third, 'provider')],
+    ['host NaN, -1: shadowed', 'provider$b', static fn () => $nanhost($third, 'shadowed')],
+] as [$name, $want, $run]) {
+    try {
+        $got = $run();
+    } catch (\Throwable $e) {
+        $got = 'raised ' . get_class($e) . ': ' . $e->getMessage();
+    }
+    if ($want !== $got) {
+        $FAILURES[] = 'nan band: ' . $name . ': got ' . $got . ', want ' . $want;
+    }
+}
+
 // ---- report ---------------------------------------------------------
 
 if (empty($FAILURES)) {

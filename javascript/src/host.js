@@ -19,7 +19,7 @@
 const { fail } = require('./types')
 const { canonref, tryref, parseref, formatref } = require('./ref')
 const { makecatalog } = require('./catalog')
-const { resolveorder } = require('./order')
+const { resolveorder, bandof } = require('./order')
 const { emit: fanout, compose, provider: pickone } = require('./point')
 const { resolveexport } = require('./export')
 const { resolvecapability } = require('./capability')
@@ -714,7 +714,7 @@ function makehost(options) {
       // The band is the INSTANCE's ordering block (§7), stamped by the
       // host. A plugin passing its own would be ranking itself above the
       // order its document declared.
-      const band = (e.order && 'number' === typeof e.order.band) ? e.order.band : 0
+      const band = bandof(e.order && e.order.band)
       for (const b of e.bindings) {
         if (b.point === point) out.push({ ...b, band })
       }

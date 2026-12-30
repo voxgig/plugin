@@ -22,7 +22,8 @@ that needs an integer (a `$MERGE: {deep: n}`), and it returns null for
 anything that is not an integral `Double`. A band is the exception:
 `Types.bandof` takes any `Number`, because a host builds its document
 from Java's own types and an `Integer` band read as 0 orders wrongly
-without a word.
+without a word. NaN is the one number it reads as 0: it has no place in a
+sort, and `List.sort` can throw on a long list that holds one.
 
 **Every map is a `TreeMap`.** `Json.parse` builds them, `Types.newmap`
 builds them, and the sorted iteration order is what the status map, the

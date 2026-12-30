@@ -78,9 +78,16 @@ namespace Voxgig.Plugin
         /// A band: any number, as the double the canonical takes it for.
         /// A host builds a document from C#'s own number types, so this is
         /// the one reader that takes them all. <c>true</c> and
-        /// <c>"2"</c> are not bands.
+        /// <c>"2"</c> are not bands, and NaN is none: it has no place in
+        /// a sort.
         /// </summary>
         public static double BandOf(object value)
+        {
+            var band = NumberOf(value);
+            return double.IsNaN(band) ? 0 : band;
+        }
+
+        private static double NumberOf(object value)
         {
             switch (value)
             {

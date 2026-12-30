@@ -75,8 +75,12 @@ function rank(a, b) {
 }
 
 function band(b) {
-  const o = b.order || {}
-  return 'number' === typeof o.band ? o.band : 0
+  return bandof((b.order || {}).band)
+}
+
+// NaN is no band: it has no place in a sort.
+function bandof(value) {
+  return 'number' === typeof value && !Number.isNaN(value) ? value : 0
 }
 
 /** Matching is by REF, or by NAME across all of that definition's
@@ -159,4 +163,4 @@ function applypin(order, edges, pin) {
   return out
 }
 
-module.exports = { resolveorder }
+module.exports = { resolveorder, bandof }

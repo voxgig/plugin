@@ -123,10 +123,11 @@ public final class Types {
    * A band: any number, as the double the canonical takes it for. A host
    * builds a document from Java's own number types, so this is the one
    * reader that takes them all. {@code true} and {@code "2"} are not
-   * bands.
+   * bands, and NaN is none: it has no place in a sort.
    */
   public static double bandof(Object value) {
-    return value instanceof Number ? ((Number) value).doubleValue() : 0;
+    double band = value instanceof Number ? ((Number) value).doubleValue() : 0;
+    return Double.isNaN(band) ? 0 : band;
   }
 
   /** The value at a key, or null. Absence and null read the same here. */

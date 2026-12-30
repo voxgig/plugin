@@ -178,6 +178,72 @@ for name in driverSections {
     try runSection(spec, name) { _ in { try Driver.drive($0.at("in").items) } }
 }
 
+// JSON cannot state NaN, so the corpus holds no band of it.
+func nanOrder(_ given: [(String, Int, Double?)]) throws -> String {
+    return try Order.resolveOrder(given.map { one in
+        OrderNode(one.0, one.1, nil == one.2 ? .null : .map(["band": .num(one.2!)]))
+    }).joined(separator: " ")
+}
+
+func nanPick(_ given: [(String, Double)]) throws -> String {
+    let out = try Point.pointProvider(
+        given.map { one in Binding(one.0, "v", { _, arg in arg }, one.1) },
+        .map(["kind": .str("provider")])
+    )
+    return (out.winner?.ref ?? "none") + " over " + out.shadowed.joined(separator: " ")
+}
+
+func nanHost(_ bands: [(String, Double)], _ last: String) throws -> String {
+    var cmds: [Value] = [
+        .map(["do": .str("host"), "points": .map(["v": .map(["kind": .str("provider")])])])
+    ]
+    for (name, band) in bands {
+        cmds.append(.map([
+            "do": .str("ready"), "ref": .str("provider$" + name),
+            "definition": .str("provider"),
+            "options": .map(["point": .str("v"), "value": .str(name.uppercased())]),
+            "order": .map(["band": .num(band)]),
+        ]))
+    }
+    cmds.append(.map(["do": .str(last), "point": .str("v")]))
+    let result = try Driver.drive(cmds).at("result")
+    if result.isList {
+        return result.items.map { $0.asString ?? "?" }.joined(separator: " ")
+    }
+    return result.asString ?? "?"
+}
+
+let nan = Double.nan
+let nanFirst = [("a", nan), ("b", 1.0), ("c", 0.0)]
+let nanSecond = [("a", 1.0), ("b", nan), ("c", 0.0)]
+let nanThird = [("a", nan), ("b", -1.0)]
+let nanCases: [(String, String, () throws -> String)] = [
+    ("order: 1 then NaN", "a b", { try nanOrder([("b", 1, 1), ("a", 0, nan)]) }),
+    ("order: NaN twice", "a b", { try nanOrder([("b", 1, nan), ("a", 0, nan)]) }),
+    ("order: 1, NaN, 0", "b c a", { try nanOrder([("a", 0, 1), ("b", 1, nan), ("c", 2, 0)]) }),
+    ("order: NaN twice and none", "a b c",
+     { try nanOrder([("b", 1, nan), ("c", 2, nan), ("a", 0, nil)]) }),
+    ("order: NaN then -1", "b a", { try nanOrder([("a", 0, nan), ("b", 1, -1)]) }),
+    ("pick: NaN twice", "a over b", { try nanPick([("b", nan), ("a", nan)]) }),
+    ("pick: 1, NaN, 2", "b over c a", { try nanPick([("c", 1), ("a", nan), ("b", 2)]) }),
+    ("pick: -1 then NaN", "a over b", { try nanPick([("b", -1), ("a", nan)]) }),
+    ("host NaN, 1, 0: order", "provider$a provider$c provider$b", { try nanHost(nanFirst, "order") }),
+    ("host NaN, 1, 0: provider", "B", { try nanHost(nanFirst, "provider") }),
+    ("host NaN, 1, 0: shadowed", "provider$a provider$c", { try nanHost(nanFirst, "shadowed") }),
+    ("host 1, NaN, 0: order", "provider$b provider$c provider$a", { try nanHost(nanSecond, "order") }),
+    ("host 1, NaN, 0: provider", "A", { try nanHost(nanSecond, "provider") }),
+    ("host 1, NaN, 0: shadowed", "provider$b provider$c", { try nanHost(nanSecond, "shadowed") }),
+    ("host NaN, -1: order", "provider$b provider$a", { try nanHost(nanThird, "order") }),
+    ("host NaN, -1: provider", "A", { try nanHost(nanThird, "provider") }),
+    ("host NaN, -1: shadowed", "provider$b", { try nanHost(nanThird, "shadowed") }),
+]
+for (name, want, run) in nanCases {
+    let got = (try? run()) ?? "raised"
+    if want != got {
+        failures.append("nan band: \(name): got \(got), want \(want)")
+    }
+}
+
 // EVERY CORPUS SECTION IS RUN. The per-section dispatch already fails on a
 // GROUP with no subject; this closes the level above, because a whole SECTION
 // the runner never mentions is a section silently not run.

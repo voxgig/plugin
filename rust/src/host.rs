@@ -8,7 +8,7 @@ use crate::catalog::{Catalog, Definition};
 use crate::config::{normalize_config, resolve_options};
 use crate::depend::{checkcycle, gatesactivation, requirements, restartsonloss, Node};
 use crate::export::{resolve_export, Exported};
-use crate::order::{order_band, resolve_order, Binding};
+use crate::order::{band_of, order_band, resolve_order, Binding};
 use crate::point::{compose, point_emit, point_provider, Bound, NextFn};
 use crate::refs::{canon, canon_ref, format_ref, parse_ref, refname};
 use crate::types::{details, fail, PluginError};
@@ -1355,7 +1355,7 @@ impl Inst {
             eref: self.eref.clone(),
             point: point.to_string(),
             func,
-            band: band.as_num().unwrap_or(0.0),
+            band: band_of(band.as_num().unwrap_or(0.0)),
         });
         Ok(())
     }

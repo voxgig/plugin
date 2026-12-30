@@ -157,9 +157,11 @@ namespace Voxgig.Plugin
 
             var ranked = Types.StableSorted(bindings, (a, b) =>
             {
-                if (a.Band != b.Band)
+                var ab = Types.BandOf(a.Band);
+                var bb = Types.BandOf(b.Band);
+                if (ab != bb)
                 {
-                    return a.Band < b.Band ? 1 : -1; // higher band first
+                    return ab < bb ? 1 : -1; // higher band first
                 }
                 return string.CompareOrdinal(a.Ref, b.Ref);
             });

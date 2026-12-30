@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "point.h"
+#include "order.h"
 
 /* The composition, walked by index rather than built as nested
  * closures. `chain_next` advances one step and calls the binding there;
@@ -92,7 +93,8 @@ static int provrank(const void *pa, const void *pb) {
   Bound *a = *(Bound *const *)pa;
   Bound *b = *(Bound *const *)pb;
   /* HIGHEST band wins, unlike hook and chain. */
-  if (a->band != b->band) return a->band > b->band ? -1 : 1;
+  double ab = asband(a->band), bb = asband(b->band);
+  if (ab != bb) return ab > bb ? -1 : 1;
   return strcmp(a->ref, b->ref);
 }
 

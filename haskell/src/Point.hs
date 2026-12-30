@@ -20,6 +20,7 @@ module Point
 
 import Control.Exception (catch)
 import Data.List (sort, sortBy)
+import Order (asBand)
 import Types
 import Value
 
@@ -126,7 +127,8 @@ pointProvider bindings exclusive
     refs = sort (map bRef bindings)
     -- HIGHEST band wins, unlike hook and chain; ties break by ref sort,
     -- which is a TOTAL order.
-    ranked = sortBy (\a b -> compare (negate (bBand a), bRef a) (negate (bBand b), bRef b)) bindings
+    ranked = sortBy (\a b -> compare (rankOf a) (rankOf b)) bindings
+    rankOf b = (negate (asBand (bBand b)), bRef b)
 
 commas :: [String] -> String
 commas [] = ""

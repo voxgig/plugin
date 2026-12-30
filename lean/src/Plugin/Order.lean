@@ -19,13 +19,19 @@ by trial and error to fix an ordering bug is a bug wearing a number.
 
 namespace Plugin
 
+/-- NaN is no band: it has no place in a sort. -/
+def asBand (band : Float) : Float :=
+  if band.isNaN then 0.0 else band
+
+def orderBand (x : Value) : Float :=
+  if x.isNum then asBand x.asNum else 0.0
+
 /-- A NUMBER, not a numeric string. `order.band` accepting `"1"` was a
 surviving mutation in more than one port: the corpus pins the type
 because two ports disagreeing about whether `"1"` is a band is exactly
 the divergence a shared corpus exists to remove. -/
 private def bandOf (b : Value) : Float :=
-  let x := (b.get "order").get "band"
-  if x.isNum then x.asNum else 0.0
+  orderBand ((b.get "order").get "band")
 
 private def posOf (b : Value) : Float :=
   let x := b.get "pos"

@@ -36,7 +36,8 @@ teardown order changes between runs of the same process.
 
 **`math.type` answers for a number of either kind; `tonumber` coerces.** A
 band is a number a document wrote as one, so the test is `math.type(v)`,
-never `tonumber(v)`.
+never `tonumber(v)`. NaN passes that test and is no band: `band_of` reads
+it as 0.
 
 What lua gives free: `true == 1` and `1 == '1'` are both false (no
 coercion in `==`), so the type-strict `match` rule needs no guard — unlike

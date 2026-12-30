@@ -937,10 +937,7 @@ func (h *Host) bound(point string) ([]Bound, error) {
 		// The band is the INSTANCE's ordering block (§7), stamped by the
 		// host. A plugin passing its own would be ranking itself above
 		// the order its document declared.
-		band := 0.0
-		if nil != e.order && nil != e.order.Band {
-			band = *e.order.Band
-		}
+		band := bandof(e.order)
 		for _, b := range e.bindings {
 			if b.Point == point {
 				stamped := b

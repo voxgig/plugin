@@ -124,8 +124,8 @@ let pointprovider bindings exclusive =
     let ranked =
       List.stable_sort
         (fun a b ->
-          if a.band <> b.band then compare b.band a.band
-          else compare a.bref b.bref)
+          let ab = Order.asband a.band and bb = Order.asband b.band in
+          if ab <> bb then compare bb ab else compare a.bref b.bref)
         bindings
     in
     let shadowed =

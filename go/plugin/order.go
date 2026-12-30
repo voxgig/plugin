@@ -106,10 +106,22 @@ func rankless(l []Binding) func(i, j int) bool {
 }
 
 func band(b Binding) float64 {
-	if nil == b.Order || nil == b.Order.Band {
+	return bandof(b.Order)
+}
+
+func bandof(block *OrderBlock) float64 {
+	if nil == block || nil == block.Band {
 		return 0
 	}
-	return *b.Order.Band
+	return asband(*block.Band)
+}
+
+// NaN is no band: it has no place in a sort.
+func asband(n float64) float64 {
+	if n != n {
+		return 0
+	}
+	return n
 }
 
 func targets(spec OrderRef, nodes []Binding) []string {

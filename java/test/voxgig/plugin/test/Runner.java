@@ -11,6 +11,7 @@ import voxgig.plugin.Env;
 import voxgig.plugin.Graph;
 import voxgig.plugin.Order;
 import voxgig.plugin.Plugin;
+import voxgig.plugin.Point;
 import voxgig.plugin.Refs;
 import voxgig.plugin.Resolve;
 import voxgig.plugin.Types;
@@ -100,6 +101,130 @@ public final class Runner {
     Map<String, Object> block = new TreeMap<>();
     block.put("band", band);
     return block;
+  }
+
+  private static String nanorder(Object... given) {
+    List<Order.Binding> bindings = new ArrayList<>();
+    for (int i = 0; i < given.length; i += 3) {
+      Object block = null == given[i + 2] ? null : banded(given[i + 2]);
+      bindings.add(new Order.Binding((String) given[i], (Integer) given[i + 1], block));
+    }
+    return String.join(" ", Plugin.resolveOrder(bindings, null));
+  }
+
+  private static String nanpick(Object... given) {
+    List<Point.Bound> bindings = new ArrayList<>();
+    for (int i = 0; i < given.length; i += 2) {
+      bindings.add(new Point.Bound((String) given[i], "v", null, (Double) given[i + 1]));
+    }
+    Point.Picked out = Point.provider(bindings, pairs("kind", "provider"));
+    return out.winner.ref + " over " + String.join(" ", out.shadowed);
+  }
+
+  private static String nanhost(String last, Object... bands) {
+    List<Object> cmds = new ArrayList<>();
+    cmds.add(pairs("do", "host", "points", pairs("v", pairs("kind", "provider"))));
+    for (int i = 0; i < bands.length; i += 2) {
+      String name = (String) bands[i];
+      cmds.add(
+          pairs(
+              "do", "ready", "ref", "provider$" + name, "definition", "provider",
+              "options", pairs("point", "v", "value", name.toUpperCase(java.util.Locale.ROOT)),
+              "order", banded(bands[i + 1])));
+    }
+    cmds.add(pairs("do", last, "point", "v"));
+    Object result = Types.get(Driver.drive(cmds), "result");
+    if (!(result instanceof List)) {
+      return String.valueOf(result);
+    }
+    List<String> refs = new ArrayList<>();
+    for (Object ref : (List<?>) result) {
+      refs.add(String.valueOf(ref));
+    }
+    return String.join(" ", refs);
+  }
+
+  private static Map<String, Object> pairs(Object... given) {
+    Map<String, Object> out = new LinkedHashMap<>();
+    for (int i = 0; i < given.length; i += 2) {
+      out.put((String) given[i], given[i + 1]);
+    }
+    return out;
+  }
+
+  // Long enough for the library sort to check its comparator.
+  private static String nanlong(boolean pick, double nan) {
+    Object[] given = new Object[96 * (pick ? 2 : 3)];
+    for (int i = 0, at = 0; i < 96; i++) {
+      given[at++] = String.format("f%02d", i);
+      if (!pick) {
+        given[at++] = i;
+      }
+      given[at++] = 0 == i % 3 ? nan : (double) ((i * 13) % 40);
+    }
+    return pick ? nanpick(given) : nanorder(given);
+  }
+
+  // JSON cannot state NaN, so the corpus holds no band of it.
+  private static void nanbands() {
+    double nan = Double.NaN;
+    Object[] first = {"a", nan, "b", 1.0, "c", 0.0};
+    Object[] second = {"a", 1.0, "b", nan, "c", 0.0};
+    Object[] third = {"a", nan, "b", -1.0};
+
+    Map<String, java.util.function.Supplier<String>> cases = new LinkedHashMap<>();
+    Map<String, String> want = new LinkedHashMap<>();
+    cases.put("order: 1 then NaN", () -> nanorder("b", 1, 1.0, "a", 0, nan));
+    want.put("order: 1 then NaN", "a b");
+    cases.put("order: NaN twice", () -> nanorder("b", 1, nan, "a", 0, nan));
+    want.put("order: NaN twice", "a b");
+    cases.put("order: 1, NaN, 0", () -> nanorder("a", 0, 1.0, "b", 1, nan, "c", 2, 0.0));
+    want.put("order: 1, NaN, 0", "b c a");
+    cases.put("order: NaN twice and none", () -> nanorder("b", 1, nan, "c", 2, nan, "a", 0, null));
+    want.put("order: NaN twice and none", "a b c");
+    cases.put("order: NaN then -1", () -> nanorder("a", 0, nan, "b", 1, -1.0));
+    want.put("order: NaN then -1", "b a");
+    cases.put("pick: NaN twice", () -> nanpick("b", nan, "a", nan));
+    want.put("pick: NaN twice", "a over b");
+    cases.put("pick: 1, NaN, 2", () -> nanpick("c", 1.0, "a", nan, "b", 2.0));
+    want.put("pick: 1, NaN, 2", "b over c a");
+    cases.put("pick: -1 then NaN", () -> nanpick("b", -1.0, "a", nan));
+    want.put("pick: -1 then NaN", "a over b");
+    cases.put("host NaN, 1, 0: order", () -> nanhost("order", first));
+    want.put("host NaN, 1, 0: order", "provider$a provider$c provider$b");
+    cases.put("host NaN, 1, 0: provider", () -> nanhost("provider", first));
+    want.put("host NaN, 1, 0: provider", "B");
+    cases.put("host NaN, 1, 0: shadowed", () -> nanhost("shadowed", first));
+    want.put("host NaN, 1, 0: shadowed", "provider$a provider$c");
+    cases.put("host 1, NaN, 0: order", () -> nanhost("order", second));
+    want.put("host 1, NaN, 0: order", "provider$b provider$c provider$a");
+    cases.put("host 1, NaN, 0: provider", () -> nanhost("provider", second));
+    want.put("host 1, NaN, 0: provider", "A");
+    cases.put("host 1, NaN, 0: shadowed", () -> nanhost("shadowed", second));
+    want.put("host 1, NaN, 0: shadowed", "provider$b provider$c");
+    cases.put("host NaN, -1: order", () -> nanhost("order", third));
+    want.put("host NaN, -1: order", "provider$b provider$a");
+    cases.put("host NaN, -1: provider", () -> nanhost("provider", third));
+    want.put("host NaN, -1: provider", "A");
+    cases.put("host NaN, -1: shadowed", () -> nanhost("shadowed", third));
+    want.put("host NaN, -1: shadowed", "provider$b");
+
+    cases.put("order: 96, every third NaN", () -> nanlong(false, nan));
+    want.put("order: 96, every third NaN", nanlong(false, 0.0));
+    cases.put("pick: 96, every third NaN", () -> nanlong(true, nan));
+    want.put("pick: 96, every third NaN", nanlong(true, 0.0));
+
+    for (Map.Entry<String, java.util.function.Supplier<String>> c : cases.entrySet()) {
+      String got;
+      try {
+        got = c.getValue().get();
+      } catch (RuntimeException e) {
+        got = "raised " + e.getClass().getSimpleName() + ": " + e.getMessage();
+      }
+      if (!want.get(c.getKey()).equals(got)) {
+        FAILURES.add("nan band: " + c.getKey() + ": got " + got + ", want " + want.get(c.getKey()));
+      }
+    }
   }
 
   public static void main(String[] args) {
@@ -217,6 +342,7 @@ public final class Runner {
     }
 
     hostbands();
+    nanbands();
 
     // ---- coverage ----------------------------------------------------
     //

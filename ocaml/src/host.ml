@@ -220,7 +220,7 @@ let bind e point hook chain band =
       ~details:(Types.details1 "point" (V.vstr point));
   let b =
     { Point.bref = e.iref; bpoint = point;
-      band = (if V.is_num band then V.as_num band else 0.0);
+      band = Order.orderband band;
       bhook = hook; bchain = chain }
   in
   e.bindings <- e.bindings @ [ b ]
@@ -517,8 +517,7 @@ let boundon h point =
         (* The band is the INSTANCE's ordering block (§7), stamped by
            the host. A plugin passing its own would be ranking itself
            above the order its document declared. *)
-        let band = V.get e.order "band" in
-        let bandv = if V.is_num band then V.as_num band else 0.0 in
+        let bandv = Order.orderband (V.get e.order "band") in
         List.filter_map
           (fun b ->
             if b.Point.bpoint = point then Some { b with Point.band = bandv }

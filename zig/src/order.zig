@@ -24,8 +24,16 @@ const ref = @import("ref.zig");
 /// because two ports disagreeing about whether "1" is a band is exactly
 /// the divergence a shared corpus exists to remove.
 fn bandof(b: ?*v.Value) f64 {
-    const band = v.get(v.get(b, "order"), "band");
-    return if (v.isNum(band)) v.asNum(band) else 0;
+    return orderband(v.get(v.get(b, "order"), "band"));
+}
+
+pub fn orderband(band: ?*v.Value) f64 {
+    return if (v.isNum(band)) asband(v.asNum(band)) else 0;
+}
+
+/// NaN is no band: it has no place in a sort.
+pub fn asband(band: f64) f64 {
+    return if (std.math.isNan(band)) 0 else band;
 }
 
 fn posof(b: ?*v.Value) f64 {

@@ -155,8 +155,10 @@ public final class Point {
     List<Bound> ranked = new ArrayList<>(bindings);
     ranked.sort(
         (a, b) -> {
-          if (a.band != b.band) {
-            return a.band < b.band ? 1 : -1; // higher band first
+          double ab = Types.bandof(a.band);
+          double bb = Types.bandof(b.band);
+          if (ab != bb) {
+            return ab < bb ? 1 : -1; // higher band first
           }
           return a.ref.compareTo(b.ref);
         });

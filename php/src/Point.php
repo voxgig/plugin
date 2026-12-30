@@ -116,7 +116,7 @@ function point_provider(array $bindings, array $spec): array
     }
 
     $ranked = Util::stable_sort_by($bindings, static function ($b) {
-        return [-$b['band'], $b['ref']];
+        return [-band_of($b['band'] ?? null), $b['ref']];
     });
     $shadowed = [];
     foreach (array_slice($ranked, 1) as $b) {

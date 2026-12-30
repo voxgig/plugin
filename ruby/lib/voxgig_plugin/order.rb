@@ -77,9 +77,11 @@ module VoxgigPlugin
     band_of(block['band'])
   end
 
-  # Any number, as the canonical takes it.
+  # Any number, as the canonical takes it. NaN is no band: it has no
+  # place in a sort.
   def self.band_of(value)
     return 0 unless value.is_a?(Integer) || value.is_a?(Float)
+    return 0 if value.is_a?(Float) && value.nan?
 
     # A whole number past 2^53 is the double nearest it, as in the canonical.
     value.is_a?(Integer) && value.abs > 2**53 ? value.to_f : value

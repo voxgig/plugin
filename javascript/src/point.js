@@ -11,6 +11,7 @@
 'use strict'
 
 const { fail } = require('./types')
+const { bandof } = require('./order')
 
 /** §6.1: "fan-out" is not one answer but four. In a language with
  * asynchrony, "call every binding" hides a decision — start them all and
@@ -81,7 +82,8 @@ function provider(bindings, spec) {
   }
 
   const ranked = bindings.slice().sort((a, b) => {
-    if (a.band !== b.band) return b.band - a.band     // HIGHEST band wins
+    const ab = bandof(a.band), bb = bandof(b.band)
+    if (ab !== bb) return bb - ab     // HIGHEST band wins
     return a.ref < b.ref ? -1 : a.ref > b.ref ? 1 : 0
   })
 

@@ -14,6 +14,7 @@
  * a band chosen by trial and error to fix an ordering bug is a bug
  * wearing a number. */
 
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -28,7 +29,15 @@ static double bandof(Value *b) {
    * surviving mutation in more than one port: the corpus pins the type
    * because two ports disagreeing about whether "1" is a band is
    * exactly the divergence a shared corpus exists to remove. */
-  return visnum(band) ? vasnum(band) : 0.0;
+  return orderband(band);
+}
+
+double orderband(Value *band) {
+  return visnum(band) ? asband(vasnum(band)) : 0.0;
+}
+
+double asband(double band) {
+  return isnan(band) ? 0.0 : band;
 }
 
 static double posof(Value *b) {

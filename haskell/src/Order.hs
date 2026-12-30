@@ -14,7 +14,7 @@
 -- a band chosen by trial and error to fix an ordering bug is a bug
 -- wearing a number.
 
-module Order (resolveOrder) where
+module Order (resolveOrder, orderBand, asBand) where
 
 import Data.List (sortBy)
 import Ref
@@ -26,7 +26,14 @@ import Value
 -- because two ports disagreeing about whether @"1"@ is a band is
 -- exactly the divergence a shared corpus exists to remove.
 bandOf :: Value -> Double
-bandOf b = let x = vget (vget b "order") "band" in if isNum x then asNum x else 0
+bandOf b = orderBand (vget (vget b "order") "band")
+
+orderBand :: Value -> Double
+orderBand x = if isNum x then asBand (asNum x) else 0
+
+-- | NaN is no band: it has no place in a sort.
+asBand :: Double -> Double
+asBand band = if isNaN band then 0 else band
 
 posOf :: Value -> Double
 posOf b = let x = vget b "pos" in if isNum x then asNum x else 0

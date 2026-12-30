@@ -26,9 +26,12 @@ object Order {
   def orderBand(b: OrderNode): Double = bandOf(b.order.at("band"))
 
   /** A band: any number, and only a number. Adding zero leaves no negative
-    * zero, which `compare` would put below zero.
+    * zero, which `compare` would put below zero. NaN is no band: it has no
+    * place in a sort.
     */
-  def bandOf(v: Value): Double = v.asDouble.getOrElse(0.0) + 0.0
+  def bandOf(v: Value): Double = asBand(v.asDouble.getOrElse(0.0))
+
+  def asBand(n: Double): Double = if (n.isNaN) 0.0 else n + 0.0
 
   /** Was a constraint stated? An absent value and an EMPTY LIST are both
     * no-constraint - and an empty list is TRUTHY in most languages, which is

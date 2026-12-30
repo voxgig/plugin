@@ -80,6 +80,71 @@ void minusZero() {
   }
 }
 
+// JSON cannot state NaN, so the corpus holds no band of it.
+void nanBand() {
+  const nan = double.nan;
+  dynamic keep(dynamic next, dynamic arg) => arg;
+
+  String order(List<List<dynamic>> given) => p.resolveOrder([
+        for (final one in given)
+          p.OrderNode(one[0], one[1], 2 < one.length ? {'band': one[2]} : null)
+      ]).join(' ');
+
+  String pick(List<List<dynamic>> given) {
+    final out = p.pointProvider(
+        [for (final one in given) p.Binding(one[0], 'v', keep, one[1])],
+        {'kind': 'provider'});
+    return '${out.winner?.ref} over ${out.shadowed.join(' ')}';
+  }
+
+  String hosted(Map<String, num> bands, String last) {
+    final result = driver.drive([
+      {'do': 'host', 'points': {'v': {'kind': 'provider'}}},
+      for (final name in bands.keys)
+        {
+          'do': 'ready', 'ref': 'provider\$$name', 'definition': 'provider',
+          'options': {'point': 'v', 'value': name.toUpperCase()},
+          'order': {'band': bands[name]},
+        },
+      {'do': last, 'point': 'v'},
+    ])['result'];
+    return result is List ? result.join(' ') : '$result';
+  }
+
+  final first = <String, num>{'a': nan, 'b': 1, 'c': 0};
+  final second = <String, num>{'a': 1, 'b': nan, 'c': 0};
+  final third = <String, num>{'a': nan, 'b': -1};
+
+  final cases = <List<dynamic>>[
+    ['order: 1 then NaN', 'a b', () => order([['b', 1, 1], ['a', 0, nan]])],
+    ['order: NaN twice', 'a b', () => order([['b', 1, nan], ['a', 0, nan]])],
+    ['order: 1, NaN, 0', 'b c a', () => order([['a', 0, 1], ['b', 1, nan], ['c', 2, 0]])],
+    ['order: NaN twice and none', 'a b c', () => order([['b', 1, nan], ['c', 2, nan], ['a', 0]])],
+    ['order: NaN then -1', 'b a', () => order([['a', 0, nan], ['b', 1, -1]])],
+    ['pick: NaN twice', 'a over b', () => pick([['b', nan], ['a', nan]])],
+    ['pick: 1, NaN, 2', 'b over c a', () => pick([['c', 1.0], ['a', nan], ['b', 2.0]])],
+    ['pick: -1 then NaN', 'a over b', () => pick([['b', -1.0], ['a', nan]])],
+    ['host NaN, 1, 0: order', 'provider\$a provider\$c provider\$b', () => hosted(first, 'order')],
+    ['host NaN, 1, 0: provider', 'B', () => hosted(first, 'provider')],
+    ['host NaN, 1, 0: shadowed', 'provider\$a provider\$c', () => hosted(first, 'shadowed')],
+    ['host 1, NaN, 0: order', 'provider\$b provider\$c provider\$a', () => hosted(second, 'order')],
+    ['host 1, NaN, 0: provider', 'A', () => hosted(second, 'provider')],
+    ['host 1, NaN, 0: shadowed', 'provider\$b provider\$c', () => hosted(second, 'shadowed')],
+    ['host NaN, -1: order', 'provider\$b provider\$a', () => hosted(third, 'order')],
+    ['host NaN, -1: provider', 'A', () => hosted(third, 'provider')],
+    ['host NaN, -1: shadowed', 'provider\$b', () => hosted(third, 'shadowed')],
+  ];
+  for (final c in cases) {
+    String got;
+    try {
+      got = (c[2] as String Function())();
+    } catch (e) {
+      got = 'raised $e';
+    }
+    if (c[1] != got) failures.add('nan band: ${c[0]}: got $got, want ${c[1]}');
+  }
+}
+
 void main() {
   final spec = corpus.corpus();
 
@@ -166,6 +231,7 @@ void main() {
   }
 
   minusZero();
+  nanBand();
 
   if (failures.isEmpty) {
     print('dart: $ranEntries corpus entries across $ranSections sections, '

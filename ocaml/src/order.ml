@@ -16,13 +16,17 @@
 
 module V = Value
 
+(* NaN is no band: it has no place in a sort. *)
+let asband band = if Float.is_nan band then 0.0 else band
+
+let orderband band = if V.is_num band then asband (V.as_num band) else 0.0
+
 let bandof b =
   (* A NUMBER, not a numeric string. `order.band` accepting "1" was a
      surviving mutation in more than one port: the corpus pins the type
      because two ports disagreeing about whether "1" is a band is
      exactly the divergence a shared corpus exists to remove. *)
-  let band = V.get (V.get b "order") "band" in
-  if V.is_num band then V.as_num band else 0.0
+  orderband (V.get (V.get b "order") "band")
 
 let posof b =
   let p = V.get b "pos" in

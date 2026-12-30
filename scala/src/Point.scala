@@ -99,7 +99,8 @@ object Point {
     }
 
     // Zero less the band, not its negation, which gives zero two signs.
-    val ranked = Types.stableSortBy(bindings)(b => List(KNum(0.0 - b.band), KText(b.ref)))
+    val ranked =
+      Types.stableSortBy(bindings)(b => List(KNum(0.0 - Order.asBand(b.band)), KText(b.ref)))
     Picked(Some(ranked.head), ranked.tail.map(_.ref))
   }
 }

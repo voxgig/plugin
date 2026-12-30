@@ -11,6 +11,7 @@ Harmful*, and for exactly this reason.
 import functools
 
 from .types import fail
+from .order import bandof
 
 
 # Section 6.1: "fan-out" is not one answer but four. In a language with
@@ -87,6 +88,7 @@ def provider(bindings, spec):
 
 
 def rank(a, b):
-    if a['band'] != b['band']:
-        return b['band'] - a['band']       # HIGHEST band wins
+    ab, bb = bandof(a['band']), bandof(b['band'])
+    if ab != bb:
+        return bb - ab       # HIGHEST band wins
     return -1 if a['ref'] < b['ref'] else (1 if a['ref'] > b['ref'] else 0)

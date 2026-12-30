@@ -1,6 +1,7 @@
 
 use std::rc::Rc;
 
+use crate::order::band_of;
 use crate::types::{details, fail, stable_sort_by, PluginError};
 use crate::value::Value;
 
@@ -97,7 +98,7 @@ pub fn point_provider(bindings: &[Bound], spec: &Value) -> Result<Picked, Plugin
     }
 
     let mut ranked: Vec<Bound> = bindings.to_vec();
-    stable_sort_by(&mut ranked, |b| (-b.band, b.eref.clone()));
+    stable_sort_by(&mut ranked, |b| (-band_of(b.band), b.eref.clone()));
     Ok(Picked {
         winner: Some(ranked[0].clone()),
         shadowed: ranked[1..].iter().map(|b| b.eref.clone()).collect(),

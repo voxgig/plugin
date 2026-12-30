@@ -2,7 +2,7 @@
 import { Status, Instance, OrderBlock, fail } from './Types'
 import { canonref, tryref, parseref, formatref } from './Ref'
 import { Catalog, Definition, makecatalog } from './Catalog'
-import { resolveorder, Binding, Pin } from './Order'
+import { resolveorder, bandof, Binding, Pin } from './Order'
 import { Spec, Bound, Mode, emit as fanout, compose, provider as pickone } from './Point'
 import { Exported, resolveexport } from './Export'
 import { Provided, Required, Candidate, resolvecapability } from './Capability'
@@ -607,7 +607,7 @@ export function makehost(options?: HostOptions) {
       // The band is the INSTANCE's ordering block (§7), stamped by the
       // host. A plugin passing its own would be ranking itself above
       // the order its document declared.
-      const band = (e.order && 'number' === typeof e.order.band) ? e.order.band : 0
+      const band = bandof(e.order && e.order.band)
       for (const b of e.bindings) {
         if (b.point === point) out.push({ ...b, band })
       }

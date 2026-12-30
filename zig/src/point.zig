@@ -17,6 +17,7 @@
 const std = @import("std");
 const v = @import("value.zig");
 const t = @import("types.zig");
+const ord = @import("order.zig");
 
 /// The remaining composition, as seen by one chain binding. A binding
 /// may CALL it and must not store it — a plugin that stashes `next` and
@@ -121,7 +122,9 @@ pub fn pointemit(bindings: []Bound, mode: []const u8, arg: ?*v.Value) t.Err!Emit
 fn lessProv(_: void, a: Bound, b: Bound) bool {
     // HIGHEST band wins, unlike hook and chain; ties break by ref sort,
     // which is a TOTAL order.
-    if (a.band != b.band) return a.band > b.band;
+    const ab = ord.asband(a.band);
+    const bb = ord.asband(b.band);
+    if (ab != bb) return ab > bb;
     return std.mem.order(u8, a.ref, b.ref) == .lt;
 }
 

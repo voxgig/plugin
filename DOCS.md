@@ -580,6 +580,13 @@ every other. Text or a boolean is no band, and reads as `0`. A band is
 the double `JSON.parse` would give: a whole number past 2^53 is the
 double nearest it, and negative zero is zero.
 
+`NaN` is no band either, and reads as `0`: it has no place in a sort,
+and a sort given one answers differently from one language to the next.
+JSON cannot state `NaN`, so the corpus holds no entry for it. Only a
+host built in code can give one, and each port's own tests hold the
+rule, in the order, in the band the host stamps and in the provider
+pick.
+
 Matching is **by ref, or by name across all of that definition's
 instances** (§7) — so `after: "retry"` orders behind every instance of
 `retry`, and `after: "retry$fast"` behind exactly one.

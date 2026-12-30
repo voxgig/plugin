@@ -292,7 +292,7 @@ pub fn bind(
     e.bindings.append(.{
         .ref = e.ref,
         .point = v.dupe(pt),
-        .band = if (v.isNum(band)) v.asNum(band) else 0,
+        .band = ord.orderband(band),
         .hook = hook,
         .chain = chain,
         .ctx = ctx,
@@ -606,8 +606,7 @@ fn boundon(h: *Host, pt: []const u8) t.Err![]point.Bound {
         // The band is the INSTANCE's ordering block (§7), stamped by the
         // host. A plugin passing its own would be ranking itself above
         // the order its document declared.
-        const band = v.get(e.order, "band");
-        const bandv: f64 = if (v.isNum(band)) v.asNum(band) else 0;
+        const bandv = ord.orderband(v.get(e.order, "band"));
         for (e.bindings.items) |b| {
             if (!std.mem.eql(u8, b.point, pt)) continue;
             var copy = b;

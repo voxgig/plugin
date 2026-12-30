@@ -58,9 +58,13 @@ object Types {
      * A band: any number, as the double the canonical takes it for. A host
      * builds a document from kotlin's own number types, so this reader
      * takes them all; `true` and `"2"` are not bands. Adding zero leaves no
-     * negative zero, which `compareTo` would put below zero.
+     * negative zero, which `compareTo` would put below zero. NaN is no band:
+     * it has no place in a sort.
      */
-    fun bandOf(v: Any?): Double = if (v is Number) v.toDouble() + 0.0 else 0.0
+    fun bandOf(v: Any?): Double {
+        val band = if (v is Number) v.toDouble() + 0.0 else 0.0
+        return if (band.isNaN()) 0.0 else band
+    }
 
     /**
      * An INTEGER, and only when the value is one. A merge depth is an

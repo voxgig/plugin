@@ -176,6 +176,70 @@ for my $section (@DRIVER_SECTIONS) {
         if 'a,b' ne $order;
 }
 
+# JSON cannot state NaN, so the corpus holds no band of it.
+{
+    my $inf = 9**9**9;
+    my $nan = $inf - $inf;
+
+    my $order = sub {
+        return join ' ', @{ resolve_order([ map {
+            my ($ref, $pos, @band) = @$_;
+            { ref => $ref, pos => $pos, (@band ? (order => { band => $band[0] }) : ()) }
+        } @_ ]) };
+    };
+
+    my $pick = sub {
+        my $out = Voxgig::Plugin::Point::point_provider([ map {
+            { ref => $_->[0], point => 'v', fn => undef, band => $_->[1] }
+        } @_ ], { kind => 'provider' });
+        return "$out->{winner}{ref} over " . join ' ', @{ $out->{shadowed} };
+    };
+
+    my $host = sub {
+        my ($last, @bands) = @_;
+        my @cmds = ({ do => 'host', points => { v => { kind => 'provider' } } });
+        while (my ($name, $band) = splice @bands, 0, 2) {
+            push @cmds, { do => 'ready', ref => "provider\$$name", definition => 'provider',
+                          options => { point => 'v', value => uc $name },
+                          order => { band => $band } };
+        }
+        push @cmds, { do => $last, point => 'v' };
+        my $result = Driver::drive(\@cmds)->{result};
+        return 'ARRAY' eq ref $result ? join ' ', @$result : "$result";
+    };
+
+    my @first = (a => $nan, b => 1, c => 0);
+    my @second = (a => 1, b => $nan, c => 0);
+    my @third = (a => $nan, b => -1);
+
+    for my $case (
+        ['order: 1 then NaN', 'a b', sub { $order->(['b', 1, 1], ['a', 0, $nan]) }],
+        ['order: NaN twice', 'a b', sub { $order->(['b', 1, $nan], ['a', 0, $nan]) }],
+        ['order: 1, NaN, 0', 'b c a', sub { $order->(['a', 0, 1], ['b', 1, $nan], ['c', 2, 0]) }],
+        ['order: NaN twice and none', 'a b c', sub { $order->(['b', 1, $nan], ['c', 2, $nan], ['a', 0]) }],
+        ['order: NaN then -1', 'b a', sub { $order->(['a', 0, $nan], ['b', 1, -1]) }],
+        ['pick: NaN twice', 'a over b', sub { $pick->(['b', $nan], ['a', $nan]) }],
+        ['pick: 1, NaN, 2', 'b over c a', sub { $pick->(['c', 1], ['a', $nan], ['b', 2]) }],
+        ['pick: -1 then NaN', 'a over b', sub { $pick->(['b', -1], ['a', $nan]) }],
+        ['host NaN, 1, 0: order', 'provider$a provider$c provider$b', sub { $host->('order', @first) }],
+        ['host NaN, 1, 0: provider', 'B', sub { $host->('provider', @first) }],
+        ['host NaN, 1, 0: shadowed', 'provider$a provider$c', sub { $host->('shadowed', @first) }],
+        ['host 1, NaN, 0: order', 'provider$b provider$c provider$a', sub { $host->('order', @second) }],
+        ['host 1, NaN, 0: provider', 'A', sub { $host->('provider', @second) }],
+        ['host 1, NaN, 0: shadowed', 'provider$b provider$c', sub { $host->('shadowed', @second) }],
+        ['host NaN, -1: order', 'provider$b provider$a', sub { $host->('order', @third) }],
+        ['host NaN, -1: provider', 'A', sub { $host->('provider', @third) }],
+        ['host NaN, -1: shadowed', 'provider$b', sub { $host->('shadowed', @third) }],
+    ) {
+        my ($name, $want, $run) = @$case;
+        my $got = eval { $run->() };
+        if (!defined $got) {
+            ($got = "raised $@") =~ s/ at .*//s;
+        }
+        push @FAILURES, "nan band: $name: got $got, want $want" if $want ne $got;
+    }
+}
+
 # ---- coverage -------------------------------------------------------
 #
 # EVERY CORPUS SECTION IS RUN. The per-section dispatch already fails on a

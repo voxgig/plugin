@@ -784,10 +784,12 @@ topological sort**:
    definition's instances). Constraints are edges. A cycle is
    `plugin_order_cycle`, reported with the cycle.
 2. **Bands second.** A binding's `order` block may give a `band`: any
-   number, default 0. Lower runs first — outermost for a chain, first
-   for a hook. Bands break constraint-free ordering globally, which is
-   what lets a host say "the base transport wrapper is band 100" once,
-   instead of every plugin naming it.
+   number, default 0. Text, a boolean and NaN are no band, and read as
+   0: NaN has no place in a sort, and JSON cannot state it, so it
+   reaches a host only from code. Lower runs first — outermost for a
+   chain, first for a hook. Bands break constraint-free ordering
+   globally, which is what lets a host say "the base transport wrapper
+   is band 100" once, instead of every plugin naming it.
 3. **Declaration order last.** Ties break by the instance's `pos`
    (§4 rule 4) — its position in the declaration order, not the order
    in which instances happened to load and not its incarnation `seq`.

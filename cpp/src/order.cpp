@@ -17,18 +17,26 @@
 #include "order.hpp"
 
 #include <algorithm>
+#include <cmath>
 
 #include "ref.hpp"
 
 namespace plugin {
+
+double orderband(const V& band) {
+  return isnum(band) ? asband(asnum(band)) : 0.0;
+}
+
+double asband(double band) {
+  return std::isnan(band) ? 0.0 : band;
+}
 
 static double bandof(const V& b) {
   /* A NUMBER, not a numeric string. `order.band` accepting "1" was a
    * surviving mutation in more than one port: the corpus pins the type
    * because two ports disagreeing about whether "1" is a band is
    * exactly the divergence a shared corpus exists to remove. */
-  V band = get(get(b, "order"), "band");
-  return isnum(band) ? asnum(band) : 0.0;
+  return orderband(get(get(b, "order"), "band"));
 }
 
 static double posof(const V& b) {
