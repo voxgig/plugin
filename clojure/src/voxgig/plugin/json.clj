@@ -8,9 +8,8 @@
   lines is cheaper than a `deps.edn` `:deps` map every embedding host
   inherits.
 
-  Numbers parse as LONG when they are written as integers and DOUBLE
-  otherwise, so `(integer? v)` answers section 7's band question without
-  a second thought."
+  A number written whole parses as a LONG where a double holds it
+  exactly, and every other number as the DOUBLE `JSON.parse` gives."
   (:require [voxgig.plugin.types :as t]))
 
 (defn- ws? [c] (contains? #{\space \tab \newline \return} c))
@@ -41,6 +40,16 @@
 (def ^:private json-number
   #"-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][-+]?[0-9]+)?")
 
+;; Beyond this a double no longer holds every whole number.
+(def ^:private exact 9007199254740992)
+
+(defn- whole
+  "`JSON.parse` reads every number as a double, so a whole number a long
+  would keep exactly, or could not hold, is rounded as one."
+  [^String body]
+  (let [n (when (< (count body) 18) (Long/parseLong body))]
+    (if (and n (<= (- exact) n exact)) n (Double/parseDouble body))))
+
 (defn- parse-number
   "JSON's number and nothing wider: the JVM's own readers take 01, +1, 1.
   and .5."
@@ -48,7 +57,7 @@
   (let [m (doto (re-matcher json-number s) (.region at (count s)))]
     (when-not (.lookingAt m) (throw (ex-info (str "unexpected input at " at) {})))
     (let [body (.group m)]
-      [(if (re-find #"[.eE]" body) (Double/parseDouble body) (Long/parseLong body))
+      [(if (re-find #"[.eE]" body) (Double/parseDouble body) (whole body))
        (.end m)])))
 
 (defn- parse-seq

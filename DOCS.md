@@ -574,6 +574,12 @@ the `order/list` entries were added.
 that has to be explained every time it is read. Every key is optional;
 absent `band` is `0`.
 
+§7 calls a band an integer. Every port takes any number and orders by
+it, as the canonical does, so a band of `0.5` runs between `0` and `1`
+and a band of `1e300` after every other. Text or a boolean is no band,
+and reads as `0`. A band is the double `JSON.parse` would give: a whole
+number past 2^53 is the double nearest it, and negative zero is zero.
+
 Matching is **by ref, or by name across all of that definition's
 instances** (§7) — so `after: "retry"` orders behind every instance of
 `retry`, and `after: "retry$fast"` behind exactly one.

@@ -60,9 +60,9 @@ impl Value {
         }
     }
 
-    /// An INTEGER, and only when the value is one. `§7`'s band is an
-    /// integer the document wrote as one; `true` and `"2"` are not bands,
-    /// and a port that coerced them would accept documents the canonical
+    /// An INTEGER, and only when the value is one. A merge depth is an
+    /// integer the document wrote as one; `true` and `"2"` are not, and a
+    /// port that coerced them would accept documents the canonical
     /// rejects.
     pub fn as_int(&self) -> Option<i64> {
         match self {

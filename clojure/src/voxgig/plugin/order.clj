@@ -6,7 +6,7 @@
   the tiers are in this order for a reason:
 
     1 constraints   before/after edges, by ref or by name
-    2 bands         integer, lower first, default 0
+    2 bands         a number, lower first, default 0
     3 declaration   ties break by `pos`
 
   CONSTRAINTS BEAT BANDS precisely so the correct tool wins when both are
@@ -17,9 +17,9 @@
             [voxgig.plugin.ref :as r]))
 
 (defn order-band
-  "An integer, and only an integer: `true` and `\"2\"` are not bands."
+  "A number, and only a number: `true` and `\"2\"` are not bands."
   [binding]
-  (or (t/asint (t/get (or (:order binding) {}) "band")) 0))
+  (t/band-of (t/get (or (:order binding) {}) "band")))
 
 (defn order-declared?
   "Was a constraint stated? An absent value and an EMPTY LIST are both

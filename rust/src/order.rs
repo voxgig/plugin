@@ -90,8 +90,8 @@ pub fn resolve_order(bindings: &[Binding], pin: &Value) -> Result<Vec<String>, P
     applypin(out, &edges, pin)
 }
 
-pub fn order_band(block: &Value) -> i64 {
-    block.get("band").as_int().unwrap_or(0)
+pub fn order_band(block: &Value) -> f64 {
+    block.get("band").as_num().unwrap_or(0.0)
 }
 
 /// Was a constraint stated? An absent value and an EMPTY LIST are both

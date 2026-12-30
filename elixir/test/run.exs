@@ -30,7 +30,7 @@ defmodule Run do
         run_section(spec, name, subjects, failures, entries)
       end)
 
-    failures = failures ++ coverage(spec, entries) ++ native() ++ surrogates()
+    failures = failures ++ coverage(spec, entries) ++ native() ++ surrogates() ++ pastrange()
     report(failures, entries, length(sections()))
   end
 
@@ -146,10 +146,19 @@ defmodule Run do
         }
       })
 
+    # The corpus cannot state a whole number that no double holds, and a
+    # host's own document can. Two that one double holds tie.
+    tied =
+      Plugin.resolve_order([
+        %{ref: "a", pos: 0, order: %{"band" => 9_007_199_254_740_993}},
+        %{ref: "b", pos: 1, order: %{"band" => 9_007_199_254_740_992}}
+      ])
+
     []
     |> add(day != out["day"], "native: a struct over a map is not kept as given")
     |> add(%{"a" => 1, "uri" => uri} != out["nest"], "native: maps no longer merge around a struct")
     |> add(%{"a" => 1} != out["conn"], "native: a map over a struct does not replace it")
+    |> add(["a", "b"] != tied, "native: bands past 2^53 that one double holds order as #{inspect(tied)}")
   end
 
   # JSON libraries differ on a lone half, so the corpus holds none and the
@@ -176,6 +185,28 @@ defmodule Run do
     Plugin.Json.parse(text)
   rescue
     ArgumentError -> "refused"
+  end
+
+  # No BEAM float is infinite, so the corpus cannot state what a number
+  # past a double's range is here: an integer past every double.
+  defp pastrange do
+    top = 1.7976931348623157e308
+
+    value = fn text ->
+      out = Plugin.apply_env(%{"env" => %{"VOXGIG_PLUGIN_R_N" => text}, "refs" => ["r"]})
+      out["options"]["r"]["n"]
+    end
+
+    above = fn v -> is_number(v) and v > top end
+    below = fn v -> is_number(v) and v < -top end
+
+    []
+    |> add(not above.(value.("1e999")), "past range: 1e999 is not above every double")
+    |> add(not below.(value.("-1e999")), "past range: -1e999 is not below every double")
+    |> add(not above.(value.(String.duplicate("9", 400))), "past range: a long whole number is not above every double")
+    |> add([true] != Enum.map(List.wrap(value.("[1E+400]")), above), "past range: a number in a list is not above every double")
+    |> add("null" != Plugin.Json.encode(value.("1e999")), "past range: 1e999 is not written as null")
+    |> add(1.7976931348623157e308 != value.("1.7976931348623157e308"), "past range: the largest double is not itself")
   end
 
   defp add(list, true, message), do: list ++ [message]

@@ -1,6 +1,6 @@
 package voxgig.plugin;
 
-import static voxgig.plugin.Types.asint;
+import static voxgig.plugin.Types.bandof;
 import static voxgig.plugin.Types.details;
 import static voxgig.plugin.Types.fail;
 import static voxgig.plugin.Types.get;
@@ -877,12 +877,12 @@ public final class Host {
       // The band is the INSTANCE's ordering block (§7), stamped by the
       // host. A plugin passing its own would be ranking itself above the
       // order its document declared.
-      Long band = asint(get(entry.order, "band"));
+      double band = bandof(get(entry.order, "band"));
       for (Point.Bound b : entry.bindings) {
         if (!b.point.equals(point)) {
           continue;
         }
-        out.add(b.withBand(null == band ? 0 : band));
+        out.add(b.withBand(band));
       }
     }
     return out;

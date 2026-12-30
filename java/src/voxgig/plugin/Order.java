@@ -1,6 +1,6 @@
 package voxgig.plugin;
 
-import static voxgig.plugin.Types.asint;
+import static voxgig.plugin.Types.bandof;
 import static voxgig.plugin.Types.details;
 import static voxgig.plugin.Types.fail;
 import static voxgig.plugin.Types.get;
@@ -23,7 +23,7 @@ import java.util.TreeMap;
  *
  * <pre>
  *   1 constraints   before/after edges, by ref or by name
- *   2 bands         integer, lower first, default 0
+ *   2 bands         a number, lower first, default 0
  *   3 declaration   ties break by `pos`
  * </pre>
  *
@@ -104,8 +104,8 @@ public final class Order {
       // needs.
       ready.sort(
           (x, y) -> {
-            long bx = band(x.order);
-            long by = band(y.order);
+            double bx = band(x.order);
+            double by = band(y.order);
             if (bx != by) {
               return bx < by ? -1 : 1;
             }
@@ -137,10 +137,9 @@ public final class Order {
     return applypin(out, edges, pin);
   }
 
-  /** An integer, and only an integer: {@code true} and {@code "2"} are not bands. */
-  public static long band(Object block) {
-    Long value = asint(get(block, "band"));
-    return null == value ? 0 : value;
+  /** A number, and only a number: {@code true} and {@code "2"} are not bands. */
+  public static double band(Object block) {
+    return bandof(get(block, "band"));
   }
 
   /**

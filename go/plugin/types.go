@@ -26,7 +26,7 @@ const (
 type OrderBlock struct {
 	Before OrderRef `json:"before,omitempty"`
 	After  OrderRef `json:"after,omitempty"`
-	Band   *int     `json:"band,omitempty"`
+	Band   *float64 `json:"band,omitempty"`
 }
 
 func (block OrderBlock) MarshalJSON() ([]byte, error) {

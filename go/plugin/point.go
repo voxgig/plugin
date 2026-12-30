@@ -37,7 +37,7 @@ type Bound struct {
 	Ref   string
 	Point string
 	Fn    BindFn
-	Band  int
+	Band  float64
 }
 
 // Emit is fan-out. Return values are ignored except in `bail`.

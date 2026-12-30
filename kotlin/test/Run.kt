@@ -1,8 +1,12 @@
 package voxgig.plugin.test
 
+import voxgig.plugin.Binding
+import voxgig.plugin.BindingFn
 import voxgig.plugin.Capability
 import voxgig.plugin.Graph
+import voxgig.plugin.OrderNode
 import voxgig.plugin.Plugin
+import voxgig.plugin.Point
 import voxgig.plugin.Refs
 import voxgig.plugin.Resolve
 import voxgig.plugin.Types
@@ -175,6 +179,42 @@ object Run {
         // A floor, not a fixture: the corpus grows, and a run that suddenly
         // covers a fraction of it is the failure worth catching.
         if (400 > ranEntries) failures.add("only $ranEntries corpus entries reachable")
+
+        // A host builds a document from kotlin's own number types. The
+        // corpus reader makes a Double of every number, so no entry holds
+        // another.
+        val twos: List<Any> = listOf(2, 2L, 2f, 2.toShort(), java.math.BigDecimal("2"), 2.0)
+        for (two in twos) {
+            val order = Plugin.resolveOrder(
+                listOf(
+                    OrderNode("a", 0, mapOf("band" to two)),
+                    OrderNode("b", 1, mapOf("band" to 1.0))
+                )
+            )
+            if (listOf("b", "a") != order) {
+                failures.add("native: a band of ${two.javaClass.simpleName} 2 orders as $order")
+            }
+        }
+
+        // No document states negative zero, and a caller can. It ties with
+        // zero, so position and ref decide.
+        val minus = Plugin.resolveOrder(
+            listOf(
+                OrderNode("b", 0, mapOf("band" to 0.0)),
+                OrderNode("a", 1, mapOf("band" to -0.0))
+            )
+        )
+        if (listOf("b", "a") != minus) {
+            failures.add("native: a band of negative zero orders as $minus")
+        }
+        val keep: BindingFn = { _, arg -> arg }
+        val tied = Point.pointProvider(
+            listOf(Binding("b", "p", keep, 0.0), Binding("a", "p", keep, -0.0)),
+            null
+        )
+        if ("a" != tied.winner?.ref) {
+            failures.add("native: a band of negative zero picks ${tied.winner?.ref}")
+        }
 
         if (failures.isEmpty()) {
             println("kotlin: $ranEntries corpus entries across $ranSections sections, all pass")

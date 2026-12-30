@@ -135,10 +135,24 @@ def parsevalue(value):
     other port. The model has one answer per input; this is not the
     place Python gets to be more generous."""
     try:
-        return json.loads(value, parse_constant=_notjson)
+        return json.loads(value, parse_constant=_notjson, parse_int=_whole)
     except Exception:
         return value
 
 
 def _notjson(name):
     raise ValueError('not JSON: ' + name)
+
+
+# Beyond this a double no longer holds every whole number.
+_EXACT = 2 ** 53
+
+
+def _whole(text):
+    """`JSON.parse` reads every number as a double, so a whole number an
+    `int` would keep exactly is rounded as one. A long run of digits skips
+    `int`, which refuses past its digit limit."""
+    if 17 < len(text):
+        return float(text)
+    n = int(text)
+    return n if -_EXACT <= n <= _EXACT else float(text)

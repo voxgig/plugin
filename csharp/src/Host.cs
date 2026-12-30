@@ -1016,7 +1016,7 @@ namespace Voxgig.Plugin
                 // The band is the INSTANCE's ordering block (§7), stamped
                 // by the host. A plugin passing its own would be ranking
                 // itself above the order its document declared.
-                var band = Types.AsInt(Types.Get(entry.OrderBlock, "band")) ?? 0;
+                var band = Types.BandOf(Types.Get(entry.OrderBlock, "band"));
                 foreach (var b in entry.Bindings)
                 {
                     if (b.PointName != point)

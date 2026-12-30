@@ -277,7 +277,7 @@ func (i *Inst) Bind(point string, fn BindFn, band int) error {
 		return Fail("plugin_point_unknown", "no such point: "+point,
 			map[string]any{"point": point})
 	}
-	i.e.bindings = append(i.e.bindings, Bound{Ref: i.e.Ref, Point: point, Fn: fn, Band: band})
+	i.e.bindings = append(i.e.bindings, Bound{Ref: i.e.Ref, Point: point, Fn: fn, Band: float64(band)})
 	return nil
 }
 
@@ -937,7 +937,7 @@ func (h *Host) bound(point string) ([]Bound, error) {
 		// The band is the INSTANCE's ordering block (§7), stamped by the
 		// host. A plugin passing its own would be ranking itself above
 		// the order its document declared.
-		band := 0
+		band := 0.0
 		if nil != e.order && nil != e.order.Band {
 			band = *e.order.Band
 		}

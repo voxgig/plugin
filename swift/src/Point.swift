@@ -20,9 +20,9 @@ public struct Binding {
     public let ref: String
     public let point: String
     public let fn: BindingFn
-    public var band: Int
+    public var band: Double
 
-    public init(_ ref: String, _ point: String, _ fn: @escaping BindingFn, _ band: Int) {
+    public init(_ ref: String, _ point: String, _ fn: @escaping BindingFn, _ band: Double) {
         self.ref = ref
         self.point = point
         self.fn = fn
@@ -120,7 +120,7 @@ public enum Point {
         }
 
         let ranked = Types.stableSortBy(bindings) {
-            [SortKey.num(-Double($0.band)), SortKey.text($0.ref)]
+            [SortKey.num(-$0.band), SortKey.text($0.ref)]
         }
         return Picked(winner: ranked[0], shadowed: ranked.dropFirst().map { $0.ref })
     }

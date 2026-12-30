@@ -5,7 +5,7 @@ and the third was not far off. This sort is the whole replacement, and the
 tiers are in this order for a reason:
 
   1 constraints   before/after edges, by ref or by name
-  2 bands         integer, lower first, default 0
+  2 bands         a number, lower first, default 0
   3 declaration   ties break by `pos`
 
 CONSTRAINTS BEAT BANDS precisely so the correct tool wins when both are
@@ -69,8 +69,23 @@ def resolve_order(bindings, pin=None):
 
 def band(b):
     block = b.get('order') or {}
-    value = block.get('band')
-    return value if isinstance(value, int) and not isinstance(value, bool) else 0
+    return bandof(block.get('band'))
+
+
+EXACT = 2 ** 53
+
+
+def bandof(value):
+    """Any number, as the canonical takes it: a whole number past 2^53
+    is the double nearest it. `True` is an `int` to Python and no band."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return 0
+    if isinstance(value, int) and EXACT < abs(value):
+        try:
+            return float(value)
+        except OverflowError:
+            return float('inf') if 0 < value else float('-inf')
+    return value
 
 
 def declared(spec):

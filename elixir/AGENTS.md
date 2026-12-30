@@ -68,6 +68,11 @@ type guard; `Enum.sort_by/2` is stable for the `<=` comparator a key
 function builds, so `Types.stable_sort_by/2` can delegate to it — the name
 is kept so one place states that stability is required.
 
+**No BEAM float is infinite.** `Json.parse` reads a number past a double's
+range as the integer 2^1024, with its sign, and `Types.encode` writes that
+as `null`. JSON cannot state the value, so `test/run.exs` holds the cases.
+Keep the reader and the writer in step.
+
 ## What the corpus cannot currently distinguish
 
 > **Three of the mutations listed below are no longer survivors.** Shape

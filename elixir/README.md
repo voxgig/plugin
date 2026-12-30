@@ -88,6 +88,13 @@ refill the options map because a definition closes over the object it was
 handed at `define`; here `Inst` is a `{host, ref}` handle and
 `Inst.options/1` reads the entry, so `apply` simply replaces the map.
 
+**No BEAM float is infinite**, and that is a limit of this port. A number
+past a double's range, such as an environment value of `1e999`, is
+`Infinity` in the canonical port. Here it is the integer 2^1024, with its
+sign: a number, greater than every float in a comparison, and written as
+`null`, as `JSON.stringify` writes an infinite one. It is not a float, so
+`is_float/1` says no and arithmetic that mixes it with a float raises.
+
 ## What the corpus cannot see here
 
 > **Three of these are no longer invisible.** Shape validation at catalog

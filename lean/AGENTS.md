@@ -82,7 +82,9 @@ the build if no binary appears.
 - **`String.toFloat?`** — the JSON reader parses the number grammar
   itself (sign, integer part, fraction, exponent, nothing left over),
   and answers `none` rather than dying, which is what §9.5's
-  parse-or-string fallback needs.
+  parse-or-string fallback needs. It holds the digits in a `Nat` and
+  rounds once, half to even: a sum kept in a `Float` rounds at each
+  digit, and a long number lands a step from the double nearest it.
 - **`List.zipIdx`** — `Value.indexed`, because `List.enum` yields
   `(index, value)` and every call site here wants `(value, index)`.
 - **A regex engine** — `Corpus.regexLite`, the same

@@ -290,18 +290,36 @@ private def jsonNumber (s : String) : Bool :=
 grammar itself: sign, integer part, fraction, exponent, and nothing
 left over. Answers `none` rather than dying, which is what §9.5's
 parse-or-string fallback needs. -/
-private def digitsFloat (ds : List Char) : Float :=
-  ds.foldl (fun acc c => acc * 10.0 + Float.ofNat (c.toNat - 48)) 0.0
-
 private def digitsNat (ds : List Char) : Nat :=
   ds.foldl (fun acc c => acc * 10 + (c.toNat - 48)) 0
 
-private def powTenNat : Nat → Float
-  | 0 => 1.0
-  | n + 1 => 10.0 * powTenNat n
+/-- `n` without its `shift` low bits, rounded half to even. `sticky` says
+that something nonzero was already dropped below them. -/
+private def roundShift (n : Nat) (sticky : Bool) (shift : Nat) : Nat :=
+  let q := n >>> shift
+  let r := n % 2 ^ shift
+  let half := 2 ^ (shift - 1)
+  if r > half || (r == half && (sticky || q % 2 == 1)) then q + 1 else q
 
-private def powTen (e : Int) : Float :=
-  if e < 0 then 1.0 / powTenNat (Int.toNat (-e)) else powTenNat (Int.toNat e)
+/-- The double nearest `m × 10^e`, as `JSON.parse` reads a number: exact
+arithmetic on `Nat`, rounded once. A sum kept in a `Float` rounds at each
+digit, and a long number lands a step away. `digits` is how many `m` has. -/
+private def decimalToFloat (m digits : Nat) (e : Int) : Float :=
+  let size : Int := Int.ofNat digits + e
+  if m == 0 || size < -330 then 0.0
+  else if size > 310 then 1.0 / 0.0
+  else
+    let den := if e < 0 then 10 ^ (-e).toNat else 1
+    let num := if e < 0 then m else m * 10 ^ e.toNat
+    -- The quotient is given more bits than a double holds.
+    let s := 56 + den.log2 - num.log2
+    let q0 := (num <<< s) / den
+    let sticky := (num <<< s) % den != 0
+    let top : Int := Int.ofNat q0.log2 - Int.ofNat s
+    -- Below the normal range a double holds fewer bits.
+    let prec : Int := if top < -1022 then 1075 + top else 53
+    let shift : Int := Int.ofNat q0.log2 + 1 - prec
+    (Float.ofNat (roundShift q0 sticky shift.toNat)).scaleB (shift - Int.ofNat s)
 
 private def strToFloat? (s : String) : Option Float :=
   let cs0 := s.toList
@@ -335,8 +353,8 @@ private def strToFloat? (s : String) : Option Float :=
       | some (e, cs4) =>
         if !cs4.isEmpty then none
         else
-          let mant := digitsFloat ip + digitsFloat fp / powTenNat fp.length
-          let x := mant * powTen e
+          let ds := (ip ++ fp).dropWhile (· == '0')
+          let x := decimalToFloat (digitsNat ds) ds.length (e - Int.ofNat fp.length)
           some (if neg then -x else x)
 
 

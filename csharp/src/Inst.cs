@@ -127,7 +127,7 @@ namespace Voxgig.Plugin
                 Types.Fail("plugin_point_unknown", "no such point: " + point,
                            Types.Details("point", point));
             }
-            entry.Bindings.Add(new Point.Bound(Ref, point, func, Types.AsInt(band) ?? 0));
+            entry.Bindings.Add(new Point.Bound(Ref, point, func, Types.BandOf(band)));
         }
 
         /// Published for other plugins and for the application (§11).

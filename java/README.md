@@ -71,6 +71,10 @@ anyway, for php, perl, and lua.
 > host counted as an open resource are now pinned by `declare/shape`,
 > `declare/register`, `depend/byref`, `depend/cycle`, `graph/resolve` and
 > `nest/open`. Anything else below still stands.
+>
+> **A fourth has gone since.** `Order.band` taking a numeric string or a
+> boolean fails `order/band#not-a-number` and
+> `point/provider#not-a-number`.
 
 Mutation testing: 19 mutations, 16 caught. The three survivors are the
 **same three** php, perl and rust found independently — `order.band`

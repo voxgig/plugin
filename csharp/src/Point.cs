@@ -34,9 +34,9 @@ namespace Voxgig.Plugin
             public readonly string Ref;
             public readonly string PointName;
             public readonly BindFn Func;
-            public readonly long Band;
+            public readonly double Band;
 
-            public Bound(string eref, string point, BindFn func, long band)
+            public Bound(string eref, string point, BindFn func, double band)
             {
                 Ref = eref;
                 PointName = point;
@@ -44,7 +44,7 @@ namespace Voxgig.Plugin
                 Band = band;
             }
 
-            public Bound WithBand(long band)
+            public Bound WithBand(double band)
             {
                 return new Bound(Ref, PointName, Func, band);
             }

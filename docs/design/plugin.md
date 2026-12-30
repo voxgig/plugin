@@ -2144,7 +2144,7 @@ disagrees with it is wrong.
 > **The corpus is in omni's format; the runners are not omni yet.** The
 > entry fields, the `set` groups and the sentinels here are omni's, and
 > `make omni-check` proves the committed corpus runs green under omni's
-> own runner — 607 entries, 19 sections. But every port still ships a
+> own runner — 639 entries, 19 sections. But every port still ships a
 > hand-written runner for it. [`docs/ADR.md`](../ADR.md) ADR-3 records
 > what moved, what did not, and the dependency question the migration has
 > to answer first.

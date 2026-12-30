@@ -841,7 +841,7 @@
                    ;; 7), stamped by the host. A plugin passing its own
                    ;; would be ranking itself above the order its document
                    ;; declared.
-                   band (or (t/asint (t/get (or (e "order") {}) "band")) 0)]
+                   band (t/band-of (t/get (or (e "order") {}) "band"))]
              b (e "bindings")
              :when (= point (:point b))]
          (assoc b :band band))))

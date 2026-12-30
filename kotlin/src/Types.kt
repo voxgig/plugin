@@ -55,10 +55,18 @@ object Types {
     fun truthy(v: Any?): Boolean = !(null == v || false == v)
 
     /**
-     * An INTEGER, and only when the value is one. Section 7's band is an
+     * A band: any number, as the double the canonical takes it for. A host
+     * builds a document from kotlin's own number types, so this reader
+     * takes them all; `true` and `"2"` are not bands. Adding zero leaves no
+     * negative zero, which `compareTo` would put below zero.
+     */
+    fun bandOf(v: Any?): Double = if (v is Number) v.toDouble() + 0.0 else 0.0
+
+    /**
+     * An INTEGER, and only when the value is one. A merge depth is an
      * integer the document wrote as one, and every number here is a
      * `Double`, so the test is "a whole double" - `true` and `"2"` are not
-     * bands and neither reaches this.
+     * depths and neither reaches this.
      */
     fun asInt(v: Any?): Int? = when {
         v is Double && v == Math.floor(v) && !v.isInfinite() -> v.toInt()

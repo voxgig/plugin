@@ -73,7 +73,7 @@ sealed trait Value {
     case _       => None
   }
 
-  /** An INTEGER, and only when the value is one. Section 7's band is an integer
+  /** An INTEGER, and only when the value is one. A merge depth is an integer
     * the document wrote as one, and every number here is a `Double`, so the
     * test is "a whole double" - `VBool(true)` and `VStr("2")` are different
     * cases and reach neither branch.

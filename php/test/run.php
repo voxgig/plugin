@@ -251,6 +251,19 @@ if ($RAN['entries'] < 400) {
     $FAILURES[] = 'only ' . $RAN['entries'] . ' corpus entries reachable';
 }
 
+// ---- the port's own case --------------------------------------------
+
+// The corpus cannot state a whole number that no double holds, and a
+// host's own document can. Two that one double holds tie.
+$tied = \Voxgig\Plugin\resolve_order([
+    ['ref' => 'a', 'pos' => 0, 'order' => ['band' => 9007199254740993]],
+    ['ref' => 'b', 'pos' => 1, 'order' => ['band' => 9007199254740992]],
+]);
+if (['a', 'b'] !== $tied) {
+    $FAILURES[] = 'native: bands past 2^53 that one double holds order as '
+        . implode(',', $tied);
+}
+
 // ---- report ---------------------------------------------------------
 
 if (empty($FAILURES)) {

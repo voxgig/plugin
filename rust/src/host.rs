@@ -8,7 +8,7 @@ use crate::catalog::{Catalog, Definition};
 use crate::config::{normalize_config, resolve_options};
 use crate::depend::{checkcycle, gatesactivation, requirements, restartsonloss, Node};
 use crate::export::{resolve_export, Exported};
-use crate::order::{resolve_order, Binding};
+use crate::order::{order_band, resolve_order, Binding};
 use crate::point::{compose, point_emit, point_provider, Bound, NextFn};
 use crate::refs::{canon, canon_ref, format_ref, parse_ref, refname};
 use crate::types::{details, fail, PluginError};
@@ -906,7 +906,7 @@ impl Host {
             // The band is the INSTANCE's ordering block (§7), stamped by
             // the host. A plugin passing its own would be ranking itself
             // above the order its document declared.
-            let band = e.order.get("band").as_int().unwrap_or(0);
+            let band = order_band(&e.order);
             for b in e.bindings.iter() {
                 if b.point != point {
                     continue;
@@ -1355,7 +1355,7 @@ impl Inst {
             eref: self.eref.clone(),
             point: point.to_string(),
             func,
-            band: band.as_int().unwrap_or(0),
+            band: band.as_num().unwrap_or(0.0),
         });
         Ok(())
     }

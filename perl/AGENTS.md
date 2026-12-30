@@ -90,6 +90,10 @@ warning.
 > and each mutation fails its group. Anything else in this list still
 > stands. `doc/plan/handover.md` §18 has the account — including that
 > closing them turned up four defects the corpus could not previously see.
+>
+> **A fourth has gone since.** `order_band` taking a numeric string or a
+> boolean fails `order/band#not-a-number` and
+> `point/provider#not-a-number`.
 
 Two mutations survive, and both are gaps in the corpus rather than in the
 port — the same two the php port found independently:

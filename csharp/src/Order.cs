@@ -9,7 +9,7 @@ namespace Voxgig.Plugin
     /// <para>sdkgen grew two special cases in <c>makeOptions</c> and the
     /// third was not far off. This sort is the whole replacement, and the
     /// tiers are: constraints (before/after edges, by ref or by name),
-    /// then bands (integer, lower first, default 0), then declaration ties
+    /// then bands (a number, lower first, default 0), then declaration ties
     /// by <c>pos</c>.</para>
     ///
     /// <para>CONSTRAINTS BEAT BANDS precisely so the correct tool wins
@@ -138,10 +138,10 @@ namespace Voxgig.Plugin
             return ApplyPin(out_, edges, pin);
         }
 
-        /// An integer, and only an integer: <c>true</c> and <c>"2"</c> are not bands.
-        public static long Band(object block)
+        /// A number, and only a number: <c>true</c> and <c>"2"</c> are not bands.
+        public static double Band(object block)
         {
-            return Types.AsInt(Types.Get(block, "band")) ?? 0;
+            return Types.BandOf(Types.Get(block, "band"));
         }
 
         /// <summary>

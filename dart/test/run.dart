@@ -60,6 +60,26 @@ void runMapped(dynamic spec, String name,
         Map<String, dynamic Function(dynamic)> subjects) =>
     runSection(spec, name, (group) => subjects[group]);
 
+// No document states negative zero, and a caller can. It ties with zero,
+// so position and ref decide.
+void minusZero() {
+  final order = p.resolveOrder([
+    p.OrderNode('b', 0, {'band': 0.0}),
+    p.OrderNode('a', 1, {'band': -0.0}),
+  ]);
+  if ('b,a' != order.join(',')) {
+    failures.add('native: a band of negative zero orders as $order');
+  }
+  dynamic keep(dynamic next, dynamic arg) => arg;
+  final tied = p.pointProvider([
+    p.Binding('b', 'p', keep, 0.0),
+    p.Binding('a', 'p', keep, -0.0),
+  ], null);
+  if ('a' != tied.winner?.ref) {
+    failures.add('native: a band of negative zero picks ${tied.winner?.ref}');
+  }
+}
+
 void main() {
   final spec = corpus.corpus();
 
@@ -144,6 +164,8 @@ void main() {
   if (ranEntries < 400) {
     failures.add('only $ranEntries corpus entries reachable');
   }
+
+  minusZero();
 
   if (failures.isEmpty) {
     print('dart: $ranEntries corpus entries across $ranSections sections, '

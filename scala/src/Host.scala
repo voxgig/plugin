@@ -228,7 +228,7 @@ final class Inst(val host: Host, private val entry: Entry) {
         "plugin_point_unknown", "no such point: " + point, Map("point" -> VStr(point))
       )
     }
-    entry.bindings += Binding(ref, point, fn, band.asInt.getOrElse(0))
+    entry.bindings += Binding(ref, point, fn, Order.bandOf(band))
   }
 
   /** Published for other plugins and for the application (section 11).
@@ -889,7 +889,7 @@ final class Host(opts: HostOptions = HostOptions()) {
       // The band is the INSTANCE's ordering block (section 7), stamped by the
       // host. A plugin passing its own would be ranking itself above the order
       // its document declared.
-      val band = entry.order.at("band").asInt.getOrElse(0)
+      val band = Order.bandOf(entry.order.at("band"))
       entry.bindings.toList.filter(_.point == point).map(_.copy(band = band))
     }
 

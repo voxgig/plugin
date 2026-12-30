@@ -9,7 +9,7 @@ import scala.collection.mutable
   * are in this order for a reason:
   *
   *   1 constraints   before/after edges, by ref or by name
-  *   2 bands         integer, lower first, default 0
+  *   2 bands         a number, lower first, default 0
   *   3 declaration   ties break by `pos`
   *
   * CONSTRAINTS BEAT BANDS precisely so the correct tool wins when both are
@@ -23,7 +23,12 @@ final case class OrderNode(ref: String, pos: Int, order: Value)
 
 object Order {
 
-  def orderBand(b: OrderNode): Int = b.order.at("band").asInt.getOrElse(0)
+  def orderBand(b: OrderNode): Double = bandOf(b.order.at("band"))
+
+  /** A band: any number, and only a number. Adding zero leaves no negative
+    * zero, which `compare` would put below zero.
+    */
+  def bandOf(v: Value): Double = v.asDouble.getOrElse(0.0) + 0.0
 
   /** Was a constraint stated? An absent value and an EMPTY LIST are both
     * no-constraint - and an empty list is TRUTHY in most languages, which is

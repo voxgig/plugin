@@ -159,7 +159,7 @@ public final class Inst {
                 "plugin_point_unknown", "no such point: \(point)", ["point": .str(point)]
             )
         }
-        entry.bindings.append(Binding(ref, point, fn, band.asInt ?? 0))
+        entry.bindings.append(Binding(ref, point, fn, band.asDouble ?? 0))
     }
 
     /// Published for other plugins and for the application (section 11).
@@ -922,7 +922,7 @@ public final class Host {
             // The band is the INSTANCE's ordering block (section 7), stamped by
             // the host. A plugin passing its own would be ranking itself above
             // the order its document declared.
-            let band = entry.order.at("band").asInt ?? 0
+            let band = entry.order.at("band").asDouble ?? 0
             for b in entry.bindings where b.point == point {
                 out.append(Binding(b.ref, b.point, b.fn, band))
             }

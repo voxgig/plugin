@@ -70,5 +70,5 @@
                   (str "point is exclusive and has " (count bindings) " bindings: "
                        (clojure.string/join ", " refs))
                   {"refs" (vec refs)})))
-      (let [ranked (t/stable-sort-by (fn [b] [(- (:band b)) (:ref b)]) bindings)]
+      (let [ranked (t/stable-sort-by (fn [b] [(- (t/band-of (:band b))) (:ref b)]) bindings)]
         {:winner (first ranked) :shadowed (vec (map :ref (rest ranked)))}))))

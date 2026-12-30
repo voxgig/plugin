@@ -131,7 +131,7 @@ function Inst:bind(point, fn, band)
     ref = self.ref,
     point = point,
     fn = fn,
-    band = 'integer' == math.type(band) and band or 0,
+    band = Ord.band_of(band),
   })
 end
 
@@ -916,8 +916,7 @@ function Host:bound(point)
     -- the host. A plugin passing its own would be ranking itself above the
     -- order its document declared.
     local block = T.ismap(entry.order) and entry.order or T.map {}
-    local band = T.getv(block, 'band')
-    band = 'integer' == math.type(band) and band or 0
+    local band = Ord.band_of(T.getv(block, 'band'))
     for _, b in ipairs(entry.bindings) do
       if b.point == point then
         out[#out + 1] = { ref = b.ref, point = b.point, fn = b.fn, band = band }

@@ -88,6 +88,9 @@ pass without the port having to know they exist.
 > host counted as an open resource are now pinned by `declare/shape`,
 > `declare/register`, `depend/byref`, `depend/cycle`, `graph/resolve` and
 > `nest/open`. Anything else below still stands.
+>
+> **A fourth has gone since.** `order.band` taking a numeric string fails
+> `order/band#not-a-number` and `point/provider#not-a-number`.
 
 Mutation testing: 20 mutations, 15 caught. Of the five survivors, one is a
 non-mutation (deep-merging two lists immediately falls back to replace),

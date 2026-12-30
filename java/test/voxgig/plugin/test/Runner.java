@@ -4,10 +4,12 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 import java.util.function.Function;
 import voxgig.plugin.Config;
 import voxgig.plugin.Env;
 import voxgig.plugin.Graph;
+import voxgig.plugin.Order;
 import voxgig.plugin.Plugin;
 import voxgig.plugin.Refs;
 import voxgig.plugin.Resolve;
@@ -76,6 +78,28 @@ public final class Runner {
       out.put((String) pairs[i], f);
     }
     return out;
+  }
+
+  // A host builds a document from Java's own number types. The corpus
+  // reader makes a Double of every number, so no entry holds another.
+  private static void hostbands() {
+    Object[] twos = {2, 2L, 2f, (short) 2, new java.math.BigDecimal("2"), 2.0};
+    for (Object two : twos) {
+      List<Order.Binding> bindings = new ArrayList<>();
+      bindings.add(new Order.Binding("a", 0, banded(two)));
+      bindings.add(new Order.Binding("b", 1, banded(1.0)));
+      List<String> order = Plugin.resolveOrder(bindings, null);
+      if (!"[b, a]".equals(order.toString())) {
+        FAILURES.add(
+            "native: a band of " + two.getClass().getSimpleName() + " 2 orders as " + order);
+      }
+    }
+  }
+
+  private static Map<String, Object> banded(Object band) {
+    Map<String, Object> block = new TreeMap<>();
+    block.put("band", band);
+    return block;
   }
 
   public static void main(String[] args) {
@@ -191,6 +215,8 @@ public final class Runner {
         }
       }
     }
+
+    hostbands();
 
     // ---- coverage ----------------------------------------------------
     //
