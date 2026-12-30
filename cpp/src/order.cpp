@@ -5,7 +5,7 @@
  * replacement, and the tiers are in this order for a reason:
  *
  *   1 constraints   before/after edges, by ref or by name
- *   2 bands         integer, lower first, default 0
+ *   2 bands         a number, lower first, default 0
  *   3 declaration   ties break by `pos`
  *
  * CONSTRAINTS BEAT BANDS precisely so the correct tool wins when both

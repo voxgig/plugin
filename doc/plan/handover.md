@@ -206,8 +206,8 @@ something tries to *use* both. Writing the corpus is what uses both.
 
 ## 7. One ambiguity the corpus had to settle
 
-§7 describes "an integer `order`" for a band. §9.1's document shows
-`"order": {"after": "retry"}` — a map. Both cannot be the spelling.
+§7 described "an integer `order`" for a band. §9.1's document showed
+`"order": {"after": "retry"}` — a map. Both could not be the spelling.
 
 The corpus is the arbiter (as §4 rule 5 already makes it for
 canonicalization), and it pins **one map**:

@@ -1301,7 +1301,7 @@ primary: order: {
       ]
       match: { out: { result: ['probe$b', 'probe$a'] } }
     }
-    # Negative bands are ordinary integers, not an error: a host adding a
+    # A negative band is an ordinary one, not an error: a host adding a
     # layer BELOW an existing one should not have to renumber.
     {
       in: [

@@ -783,10 +783,10 @@ topological sort**:
    `after: <ref|name>` (matching by ref, or by name across all that
    definition's instances). Constraints are edges. A cycle is
    `plugin_order_cycle`, reported with the cycle.
-2. **Bands second.** A binding may declare an integer `order`
-   (default 0). Lower runs first — outermost for a chain, first for a
-   hook. Bands break constraint-free ordering globally, which is what
-   lets a host say "the base transport wrapper is band 100" once,
+2. **Bands second.** A binding's `order` block may give a `band`: any
+   number, default 0. Lower runs first — outermost for a chain, first
+   for a hook. Bands break constraint-free ordering globally, which is
+   what lets a host say "the base transport wrapper is band 100" once,
    instead of every plugin naming it.
 3. **Declaration order last.** Ties break by the instance's `pos`
    (§4 rule 4) — its position in the declaration order, not the order
@@ -799,7 +799,7 @@ topological sort**:
    visibly states, and it is the one that must decide.
 
 **Bands are OSGi start levels, and they carry the same hazard** (§23).
-A global integer ordering is the thing people reach for when they have
+A global numeric ordering is the thing people reach for when they have
 a dependency they have not declared: bump the number until it works,
 ship it, and leave a system whose startup order is a pile of magic
 constants nobody can safely change. The rule, stated so the review has
