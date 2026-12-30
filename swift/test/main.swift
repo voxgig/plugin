@@ -207,10 +207,16 @@ func nanHost(_ bands: [(String, Double)], _ last: String) throws -> String {
     }
     cmds.append(.map(["do": .str(last), "point": .str("v")]))
     let result = try Driver.drive(cmds).at("result")
-    if result.isList {
-        return result.items.map { $0.asString ?? "?" }.joined(separator: " ")
+    if case .list(let refs) = result {
+        return refs.map { (one: Value) -> String in
+            if case .str(let ref) = one { return ref }
+            return "?"
+        }.joined(separator: " ")
     }
-    return result.asString ?? "?"
+    if case .str(let value) = result {
+        return value
+    }
+    return "?"
 }
 
 let nan = Double.nan

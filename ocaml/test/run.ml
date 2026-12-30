@@ -222,8 +222,10 @@ let nanhost given last =
   V.set ask "do" (V.vstr last);
   V.set ask "point" (V.vstr "v");
   V.push cmds ask;
-  let result = V.get (Driver.drive cmds) "result" in
-  if V.is_list result then nanjoined result else V.as_str result
+  match V.get (Driver.drive cmds) "result" with
+  | V.List _ as result -> nanjoined result
+  | V.Str result -> result
+  | _ -> "?"
 
 (* JSON cannot state NaN, so the corpus holds no band of it. *)
 let nanbands (t : Corpus.tally) =

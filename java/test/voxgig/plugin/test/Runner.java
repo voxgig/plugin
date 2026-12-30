@@ -1,6 +1,7 @@
 package voxgig.plugin.test;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -152,17 +153,36 @@ public final class Runner {
     return out;
   }
 
-  // Long enough for the library sort to check its comparator.
-  private static String nanlong(boolean pick, double nan) {
+  // Every third band is NaN, in a list long enough for the library sort to
+  // check its comparator.
+  private static String nanlong(boolean pick) {
     Object[] given = new Object[96 * (pick ? 2 : 3)];
     for (int i = 0, at = 0; i < 96; i++) {
       given[at++] = String.format("f%02d", i);
       if (!pick) {
         given[at++] = i;
       }
-      given[at++] = 0 == i % 3 ? nan : (double) ((i * 13) % 40);
+      given[at++] = 0 == i % 3 ? Double.NaN : (double) ((i * 13) % 40);
     }
     return pick ? nanpick(given) : nanorder(given);
+  }
+
+  // The rule's answer for that list, from a sort of whole numbers.
+  private static String longwant(boolean pick) {
+    List<Integer> all = new ArrayList<>();
+    for (int i = 0; i < 96; i++) {
+      all.add(i);
+    }
+    Comparator<Integer> band = Comparator.comparingInt(i -> 0 == i % 3 ? 0 : (i * 13) % 40);
+    Function<Integer, String> ref = i -> String.format("f%02d", i);
+    all.sort(pick ? band.reversed().thenComparing(ref) : band.thenComparing(i -> i));
+    List<String> refs = new ArrayList<>();
+    for (int i : all) {
+      refs.add(ref.apply(i));
+    }
+    return pick
+        ? refs.get(0) + " over " + String.join(" ", refs.subList(1, refs.size()))
+        : String.join(" ", refs);
   }
 
   // JSON cannot state NaN, so the corpus holds no band of it.
@@ -209,10 +229,10 @@ public final class Runner {
     cases.put("host NaN, -1: shadowed", () -> nanhost("shadowed", third));
     want.put("host NaN, -1: shadowed", "provider$b");
 
-    cases.put("order: 96, every third NaN", () -> nanlong(false, nan));
-    want.put("order: 96, every third NaN", nanlong(false, 0.0));
-    cases.put("pick: 96, every third NaN", () -> nanlong(true, nan));
-    want.put("pick: 96, every third NaN", nanlong(true, 0.0));
+    cases.put("order: 96, every third NaN", () -> nanlong(false));
+    want.put("order: 96, every third NaN", longwant(false));
+    cases.put("pick: 96, every third NaN", () -> nanlong(true));
+    want.put("pick: 96, every third NaN", longwant(true));
 
     for (Map.Entry<String, java.util.function.Supplier<String>> c : cases.entrySet()) {
       String got;

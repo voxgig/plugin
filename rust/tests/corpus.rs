@@ -337,16 +337,29 @@ fn nan_host(bands: &[(&str, f64)], last: &str) -> String {
         ]));
     }
     cmds.push(vmap(&[("do", Value::str(last)), ("point", Value::str("v"))]));
-    let result = drive(&Value::List(cmds)).unwrap().get("result");
-    match result.as_list() {
-        Some(l) => l.iter().map(|v| v.as_str().unwrap_or("?")).collect::<Vec<_>>().join(" "),
-        None => result.as_str().unwrap_or("?").to_string(),
+    match drive(&Value::List(cmds)).unwrap().get("result") {
+        Value::List(refs) => {
+            let refs: Vec<&str> =
+                refs.iter().map(|r| if let Value::Str(s) = r { s.as_str() } else { "?" }).collect();
+            refs.join(" ")
+        }
+        Value::Str(value) => value,
+        _ => "?".to_string(),
     }
 }
 
-// Long enough for the library sort to check its comparator.
-fn nan_long(pick: bool, nan: f64) -> String {
-    let band = |i: usize| if 0 == i % 3 { nan } else { ((i * 11) % 40) as f64 };
+// The band of one feature in a list long enough for the library sort to
+// check its comparator. `None` is a band of NaN.
+fn long_band(i: usize) -> Option<usize> {
+    if 0 == i % 3 {
+        None
+    } else {
+        Some((i * 11) % 40)
+    }
+}
+
+fn nan_long(pick: bool) -> String {
+    let band = |i: usize| long_band(i).map_or(f64::NAN, |n| n as f64);
     if pick {
         let given: Vec<(String, f64)> = (0..40).map(|i| (format!("f{:02}", i), band(i))).collect();
         return nan_pick(&given);
@@ -354,6 +367,23 @@ fn nan_long(pick: bool, nan: f64) -> String {
     let given: Vec<(String, f64, Option<f64>)> =
         (0..40).map(|i| (format!("f{:02}", i), i as f64, Some(band(i)))).collect();
     nan_order(&given)
+}
+
+// The rule's answer for that list, from a sort of whole numbers.
+fn long_want(pick: bool) -> String {
+    let mut all: Vec<(String, usize, usize)> =
+        (0..40).map(|i| (format!("f{:02}", i), i, long_band(i).unwrap_or(0))).collect();
+    if pick {
+        all.sort_by(|a, b| b.2.cmp(&a.2).then_with(|| a.0.cmp(&b.0)));
+    } else {
+        all.sort_by(|a, b| a.2.cmp(&b.2).then_with(|| a.1.cmp(&b.1)));
+    }
+    let refs: Vec<&str> = all.iter().map(|one| one.0.as_str()).collect();
+    if pick {
+        format!("{} over {}", refs[0], refs[1..].join(" "))
+    } else {
+        refs.join(" ")
+    }
 }
 
 // JSON cannot state NaN, so the corpus holds no band of it.
@@ -398,8 +428,8 @@ fn a_band_of_nan_is_no_band() {
         ("host NaN, -1: order", s("provider$b provider$a"), Box::new(|| nan_host(&third, "order"))),
         ("host NaN, -1: provider", s("A"), Box::new(|| nan_host(&third, "provider"))),
         ("host NaN, -1: shadowed", s("provider$b"), Box::new(|| nan_host(&third, "shadowed"))),
-        ("order: 40, every third NaN", nan_long(false, 0.0), Box::new(|| nan_long(false, nan))),
-        ("pick: 40, every third NaN", nan_long(true, 0.0), Box::new(|| nan_long(true, nan))),
+        ("order: 40, every third NaN", long_want(false), Box::new(|| nan_long(false))),
+        ("pick: 40, every third NaN", long_want(true), Box::new(|| nan_long(true))),
     ];
 
     let mut failures = Vec::new();

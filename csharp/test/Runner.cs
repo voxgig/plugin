@@ -154,8 +154,9 @@ namespace Voxgig.Plugin.Test
             return result is List<object> refs ? string.Join(" ", refs) : Convert.ToString(result);
         }
 
-        // Long enough for the library sort to check its comparator.
-        private static string NanLong(bool pick, double nan)
+        // Every third band is NaN, in a list long enough for the library sort
+        // to check its comparator.
+        private static string NanLong(bool pick)
         {
             var given = new List<object>();
             for (var i = 0; i < 96; i++)
@@ -165,9 +166,28 @@ namespace Voxgig.Plugin.Test
                 {
                     given.Add(i);
                 }
-                given.Add(0 == i % 3 ? nan : (double)((i * 13) % 40));
+                given.Add(0 == i % 3 ? double.NaN : (double)((i * 13) % 40));
             }
             return pick ? NanPick(given.ToArray()) : NanOrder(given.ToArray());
+        }
+
+        // The rule's answer for that list, from a sort of whole numbers.
+        private static string LongWant(bool pick)
+        {
+            var all = new List<int>();
+            for (var i = 0; i < 96; i++)
+            {
+                all.Add(i);
+            }
+            Func<int, int> band = i => 0 == i % 3 ? 0 : (i * 13) % 40;
+            Func<int, string> name = i => "f" + i.ToString("D2");
+            all.Sort((a, b) => band(a) != band(b)
+                ? (pick ? band(b).CompareTo(band(a)) : band(a).CompareTo(band(b)))
+                : (pick ? string.CompareOrdinal(name(a), name(b)) : a.CompareTo(b)));
+            var refs = all.ConvertAll(i => name(i));
+            return pick
+                ? refs[0] + " over " + string.Join(" ", refs.GetRange(1, refs.Count - 1))
+                : string.Join(" ", refs);
         }
 
         // JSON cannot state NaN, so the corpus holds no band of it.
@@ -197,8 +217,8 @@ namespace Voxgig.Plugin.Test
                 ("host NaN, -1: order", "provider$b provider$a", () => NanHost("order", third)),
                 ("host NaN, -1: provider", "A", () => NanHost("provider", third)),
                 ("host NaN, -1: shadowed", "provider$b", () => NanHost("shadowed", third)),
-                ("order: 96, every third NaN", NanLong(false, 0.0), () => NanLong(false, nan)),
-                ("pick: 96, every third NaN", NanLong(true, 0.0), () => NanLong(true, nan)),
+                ("order: 96, every third NaN", LongWant(false), () => NanLong(false)),
+                ("pick: 96, every third NaN", LongWant(true), () => NanLong(true)),
             };
 
             foreach (var c in cases)

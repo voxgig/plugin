@@ -172,11 +172,18 @@
                              [{"do" last "point" "v"}])
                        result (get (driver/drive (vec cmds)) "result")]
                    (if (sequential? result) (clojure.string/join " " result) (str result))))
-        ;; Long enough for the library sort to check its comparator.
-        long-order (fn [n] (apply order (for [i (range 96)]
-                                          [(format "f%02d" i) i (if (zero? (mod i 3)) n (mod (* i 13) 40))])))
-        long-pick (fn [n] (apply pick (for [i (range 96)]
-                                        [(format "f%02d" i) (if (zero? (mod i 3)) n (mod (* i 13) 40))])))
+        ;; Every third band is NaN, in a list long enough for the library sort
+        ;; to check its comparator.
+        long-ref #(format "f%02d" %)
+        long-band #(if (zero? (mod % 3)) nan (mod (* % 13) 40))
+        long-order #(apply order (for [i (range 96)] [(long-ref i) i (long-band i)]))
+        long-pick #(apply pick (for [i (range 96)] [(long-ref i) (long-band i)]))
+        ;; The rule's answer for that list, from a sort of whole numbers.
+        zero-band #(if (zero? (mod % 3)) 0 (mod (* % 13) 40))
+        want-order (clojure.string/join
+                    " " (map long-ref (sort-by (juxt zero-band identity) (range 96))))
+        want-pick (let [refs (map long-ref (sort-by (juxt (comp - zero-band) long-ref) (range 96)))]
+                    (str (first refs) " over " (clojure.string/join " " (rest refs))))
         first [["a" nan] ["b" 1] ["c" 0]]
         second [["a" 1] ["b" nan] ["c" 0]]
         third [["a" nan] ["b" -1]]
@@ -197,8 +204,8 @@
                ["host NaN, -1: order" "provider$b provider$a" #(hosted third "order")]
                ["host NaN, -1: provider" "A" #(hosted third "provider")]
                ["host NaN, -1: shadowed" "provider$b" #(hosted third "shadowed")]
-               ["order: 96, every third NaN" (long-order 0) #(long-order nan)]
-               ["pick: 96, every third NaN" (long-pick 0) #(long-pick nan)]]]
+               ["order: 96, every third NaN" want-order long-order]
+               ["pick: 96, every third NaN" want-pick long-pick]]]
     (vec (for [[nm want run] cases
                :let [got (try (run) (catch Throwable e (str "raised " (.getMessage e))))]
                :when (not= want got)]

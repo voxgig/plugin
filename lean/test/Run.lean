@@ -187,7 +187,10 @@ def nanHost (given : List (String × Float)) (last : String) : PluginM String :=
       (Value.vmap.set "band" (.num band)))
   let ask := (Value.vmap.set "do" (.str last)).set "point" (.str "v")
   let result := (← drive (.list ([host] ++ readies ++ [ask]))).get "result"
-  return if result.isList then nanJoined result else result.asStr
+  return match result with
+    | .list _ => nanJoined result
+    | .str text => text
+    | _ => "?"
 
 /-- JSON cannot state NaN, so the corpus holds no band of it. -/
 def nanBands (tally : IO.Ref Tally) : IO Unit := do

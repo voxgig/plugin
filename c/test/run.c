@@ -534,7 +534,8 @@ static const char *nanhost(const NanGiven *given, const char *last) {
   vset(ask, "point", vstr("v"));
   vpush(cmds, ask);
   Value *result = vget(drive(cmds), "result");
-  return vislist(result) ? nanjoined(result) : vasstr(result);
+  VKind tag = NULL == result ? VNULL : result->kind;
+  return VLIST == tag ? nanjoined(result) : VSTR == tag ? result->str : "?";
 }
 
 static void nanbands(Tally *t) {

@@ -401,7 +401,8 @@ static std::string nanhost(const std::vector<NanGiven>& given, const std::string
   set(ask, "point", vstr("v"));
   push(cmds, ask);
   V result = get(drive(cmds), "result");
-  return islist(result) ? nanjoined(result) : asstr(result);
+  Kind tag = result ? result->kind : Kind::Null;
+  return Kind::List == tag ? nanjoined(result) : Kind::Str == tag ? result->str : "?";
 }
 
 /* JSON cannot state NaN, so the corpus holds no band of it. */

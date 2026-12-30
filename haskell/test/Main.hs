@@ -196,8 +196,10 @@ nanPick given = do
 nanHost :: [(String, Double)] -> String -> IO String
 nanHost given lastly = do
   out <- drive (VList ([host] ++ map ready given ++ [ask]))
-  let result = vget out "result"
-  return (if isList result then nanJoined result else asStr result)
+  return (case vget out "result" of
+    result@(VList _) -> nanJoined result
+    VStr result -> result
+    _ -> "?")
   where
     host = VMap [("do", VStr "host"), ("points", VMap [("v", VMap [("kind", VStr "provider")])])]
     ask = VMap [("do", VStr lastly), ("point", VStr "v")]

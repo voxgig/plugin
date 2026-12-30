@@ -323,7 +323,11 @@ fn nanHost(given: []const NanGiven, last: []const u8) []const u8 {
     v.push(cmds, ask);
     const out = driver.drive(cmds) catch return "raised";
     const result = v.get(out, "result");
-    return if (v.isList(result)) nanJoined(result) else v.asStr(result);
+    return switch (result.kind) {
+        .list => nanJoined(result),
+        .str => result.str,
+        else => "?",
+    };
 }
 
 /// JSON cannot state NaN, so the corpus holds no band of it.
