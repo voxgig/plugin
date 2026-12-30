@@ -268,7 +268,7 @@ func (i *Inst) Acquire() (func(), error) {
 	return rel, nil
 }
 
-func (i *Inst) Bind(point string, fn BindFn, band int) error {
+func (i *Inst) Bind(point string, fn BindFn, band float64) error {
 	if "define" != i.h.phase {
 		return Fail("plugin_bind_scope", "bind called outside define: "+point,
 			map[string]any{"ref": i.e.Ref, "point": point})
@@ -277,7 +277,7 @@ func (i *Inst) Bind(point string, fn BindFn, band int) error {
 		return Fail("plugin_point_unknown", "no such point: "+point,
 			map[string]any{"point": point})
 	}
-	i.e.bindings = append(i.e.bindings, Bound{Ref: i.e.Ref, Point: point, Fn: fn, Band: float64(band)})
+	i.e.bindings = append(i.e.bindings, Bound{Ref: i.e.Ref, Point: point, Fn: fn, Band: band})
 	return nil
 }
 

@@ -51,3 +51,38 @@ func TestBandIsOnlyANumber(t *testing.T) {
 		}
 	}
 }
+
+// Bind takes a number, as the canonical's does. The host keeps it and
+// ranks by the instance's order block.
+func TestBindTakesANumber(t *testing.T) {
+	bands := map[string]float64{"probe$a": 7.5, "probe$b": 0.5}
+
+	catalog, err := plugin.MakeCatalog(plugin.Definition{
+		Name: "probe",
+		Define: func(i *plugin.Inst) error {
+			return i.Bind("p", func(args ...any) any { return nil }, bands[i.Ref()])
+		},
+	})
+	if nil != err {
+		t.Fatal(err)
+	}
+
+	host := plugin.MakeHost(plugin.HostOptions{
+		Catalog: catalog, Points: map[string]plugin.Spec{"p": {Kind: plugin.KindHook}}})
+	for _, ref := range []string{"probe$a", "probe$b"} {
+		if _, err := host.Declare(ref, plugin.DeclareSpec{}); nil != err {
+			t.Fatal(err)
+		}
+		if _, err := host.Ready(ref); nil != err {
+			t.Fatal(err)
+		}
+	}
+
+	order, err := host.Order("p")
+	if nil != err {
+		t.Fatal(err)
+	}
+	if 2 != len(order) || "probe$a" != order[0] || "probe$b" != order[1] {
+		t.Errorf("bands of 7.5 and 0.5 given to Bind order as %v", order)
+	}
+}

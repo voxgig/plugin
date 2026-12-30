@@ -30,7 +30,7 @@ func Probes() []plugin.Definition {
 			if err := i.Bind("p", func(args ...any) any {
 				i.State()["count"] = countof(i) + 1
 				return nil
-			}, band); nil != err {
+			}, float64(band)); nil != err {
 				return err
 			}
 			// Wrap AFTER next, so the result spells the nesting left to
@@ -44,7 +44,7 @@ func Probes() []plugin.Definition {
 					wrap = s
 				}
 				return wrap + tostr(next(args[1:]...))
-			}, band); nil != err {
+			}, float64(band)); nil != err {
 				return err
 			}
 			i.Export("client", i.Ref())
@@ -224,7 +224,7 @@ func Probes() []plugin.Definition {
 					return v
 				}
 				return i.Ref()
-			}, intopt(i, "band")); nil != err {
+			}, float64(intopt(i, "band"))); nil != err {
 				return err
 			}
 			return declareprovides(i)
