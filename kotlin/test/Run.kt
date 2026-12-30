@@ -244,6 +244,11 @@ object Run {
             return "${out.winner?.ref} over ${out.shadowed.joinToString(" ")}"
         }
 
+        // `uppercase()` is not in the older of the two compilers CI builds with,
+        // and `toUpperCase()` is an error in the newer.
+        fun upper(s: String): String =
+            buildString(s.length) { for (c in s) append(if (c in 'a'..'z') c - 32 else c) }
+
         fun hosted(bands: List<Pair<String, Double>>, last: String): String {
             val cmds = mutableListOf<Any?>(
                 mapOf("do" to "host", "points" to mapOf("v" to mapOf("kind" to "provider")))
@@ -252,7 +257,7 @@ object Run {
                 cmds.add(
                     mapOf(
                         "do" to "ready", "ref" to "provider\$$name", "definition" to "provider",
-                        "options" to mapOf("point" to "v", "value" to name.uppercase()),
+                        "options" to mapOf("point" to "v", "value" to upper(name)),
                         "order" to mapOf("band" to band)
                     )
                 )
