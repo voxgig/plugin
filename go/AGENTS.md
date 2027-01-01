@@ -67,6 +67,14 @@ decoding error. Every other field decodes as its tag says, and
 breaks §12 message parity against every other port. Use `marshal` /
 `compactjson` from `util.go`, which turn it off.
 
+**`json.Marshal` writes a number as Go spells it.** Negative zero is
+`-0`, NaN and an infinity are an error, and an `int64` keeps digits a
+double does not hold. `marshal` walks the maps and lists of a document
+and writes each number with `numtext`, as `JSON.stringify` does. It
+serves `compactjson` and the `MarshalJSON` of `OrderBlock`, `OrderRef`
+and `Why`; `Provided` has no `MarshalJSON`, and its `Priority` is
+`encoding/json`'s to write.
+
 **Numbers compare across their Go spellings, never across kinds.** The
 model has one number type; Go has twelve. `matchvalue` normalises them
 through `numval` so a host declaring `Attrs{"max": 5}` (an `int`) still

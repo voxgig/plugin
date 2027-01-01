@@ -6,7 +6,7 @@ key - so a malformed shape fails once, and in the same place everywhere
 (section 9.4).
 """
 
-from .types import fail
+from .types import fail, joined
 from .ref import check_name
 from .config import check_shape
 
@@ -21,7 +21,7 @@ class Catalog:
             name = definition.get('name') if isinstance(definition, dict) \
                 else definition
             fail('plugin_definition_name',
-                 'invalid definition name: ' + str(name))
+                 'invalid definition name: ' + joined(name))
         # Validate the shape HERE. Deferring it to resolution time means a
         # malformed shape surfaces at a different moment in every host
         # that loads it, which is the divergence the stated domain exists

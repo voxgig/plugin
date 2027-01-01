@@ -361,6 +361,80 @@ let priorities (t : Corpus.tally) =
       ("128, every second NaN", "true 563670", prilong 128 2);
       ("200, every fifth NaN", "true 2007400", prilong 200 5) ]
 
+(* A number is written as JSON.stringify writes it. The corpus cannot state
+   NaN, an infinity or negative zero, so they are tried here. *)
+let numbers (t : Corpus.tally) =
+  let miss why =
+    t.Corpus.failures <- t.Corpus.failures + 1;
+    print_endline ("number: " ^ why)
+  in
+  let refused shape =
+    let input = V.vmap () in
+    V.set input "ref" (V.vstr "r");
+    V.set input "shape" shape;
+    match Config.resolveoptions input with
+    | _ -> "no error"
+    | exception Types.Plugin_error e -> e.Types.message
+    | exception other -> "raised " ^ Printexc.to_string other
+  in
+  let merge directive =
+    let shape = V.vmap () and m = V.vmap () in
+    V.set m "$MERGE" directive;
+    V.set shape "m" m;
+    shape
+  in
+  let starts head text =
+    String.length head <= String.length text
+    && String.equal head (String.sub text 0 (String.length head))
+  in
+  let written given want =
+    let got = V.json given in
+    if not (String.equal want got) then miss (want ^ " is written as " ^ got);
+    let detail = Types.formaterror "x" "t" (Types.details1 "match" given) in
+    if not (String.equal ("plugin/x: t [match=" ^ want ^ "]") detail) then
+      miss (want ^ " in a detail: " ^ detail);
+    let message = refused (merge given) in
+    if not (starts ("plugin/plugin_shape_invalid: invalid $MERGE directive at m: " ^ want ^ " [") message)
+    then miss (want ^ " in a message: " ^ message)
+  in
+  let check given want =
+    written (V.vnum given) want;
+    let deep = V.vmap () in
+    V.set deep "deep" (V.vnum given);
+    let message = refused (merge deep) in
+    if (not (String.equal "no error" message))
+       && not (starts ("plugin/plugin_shape_invalid: invalid $MERGE deep at m: " ^ want ^ " [") message)
+    then miss (want ^ " as a depth: " ^ message)
+  in
+  let tiny = 5e-324 in
+  List.iter
+    (fun (value, text) ->
+      check value text;
+      check (-.value)
+        (if String.equal "null" text || String.equal "0" text then text else "-" ^ text))
+    [ (nan, "null"); (infinity, "null"); (0.0, "0"); (-0.0, "0");
+      (9007199254740992.0, "9007199254740992"); (9007199254740994.0, "9007199254740994");
+      (9223372036854775808.0, "9223372036854776000");
+      (18446744073709551616.0, "18446744073709552000");
+      (1e21, "1e+21"); (1e-7, "1e-7"); (tiny, "5e-324");
+      (max_float, "1.7976931348623157e+308");
+      (1e20, "100000000000000000000"); (1e300, "1e+300"); (1e-6, "0.000001");
+      (0.30000000000000004, "0.30000000000000004"); (1.5, "1.5"); (100.0, "100");
+      (123456789012345680000.0, "123456789012345680000"); (1e16, "10000000000000000");
+      (999999999999999900000.0, "999999999999999900000"); (1e22, "1e+22"); (1e23, "1e+23");
+      (1.5e-10, "1.5e-10"); (4.35, "4.35"); (0.000001234, "0.000001234");
+      (1.2345e-7, "1.2345e-7"); (3.0 *. tiny, "1.5e-323");
+      (min_float, "2.2250738585072014e-308"); (0.1, "0.1");
+      (1.0 /. 3.0, "0.3333333333333333"); (5e-7, "5e-7"); (12345.678, "12345.678") ];
+
+  let inside = V.vlist () and held = V.vmap () and deeper = V.vlist () in
+  List.iter (fun n -> V.push inside (V.vnum n)) [ 1e300; -1e300; 2.0; 0.5; -0.0; nan ];
+  List.iter (fun n -> V.push deeper (V.vnum n)) [ infinity; 9007199254740992.0 ];
+  V.set held "b" (V.vnum (-0.0));
+  V.set held "a" deeper;
+  V.push inside held;
+  written inside "[1e+300,-1e+300,2,0.5,0,null,{\"a\":[null,9007199254740992],\"b\":0}]"
+
 let () =
   let t = { Corpus.entries = 0; failures = 0 } in
 
@@ -378,6 +452,7 @@ let () =
   coverage t;
   nanbands t;
   priorities t;
+  numbers t;
 
   if 0 = t.Corpus.entries then begin
     print_endline "ocaml: no corpus entries ran";

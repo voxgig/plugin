@@ -5498,6 +5498,266 @@
                 "message": "/\\$MERGE/"
               }
             }
+          },
+          {
+            "err": true,
+            "id": "config/optmergebad#number",
+            "in": {
+              "ref": "r",
+              "shape": {
+                "m": {
+                  "$MERGE": 1.5
+                }
+              }
+            },
+            "match": {
+              "err": {
+                "code": "plugin_shape_invalid",
+                "message": "/^plugin\\/plugin_shape_invalid: invalid \\$MERGE directive at m: 1\\.5 \\[/"
+              }
+            }
+          },
+          {
+            "err": true,
+            "in": {
+              "ref": "r",
+              "shape": {
+                "m": {
+                  "$MERGE": 0.30000000000000004
+                }
+              }
+            },
+            "match": {
+              "err": {
+                "code": "plugin_shape_invalid",
+                "message": "/^plugin\\/plugin_shape_invalid: invalid \\$MERGE directive at m: 0\\.30000000000000004 \\[/"
+              }
+            }
+          },
+          {
+            "err": true,
+            "id": "config/optmergebad#number-whole",
+            "in": {
+              "ref": "r",
+              "shape": {
+                "m": {
+                  "$MERGE": 9007199254740992
+                }
+              }
+            },
+            "match": {
+              "err": {
+                "code": "plugin_shape_invalid",
+                "message": "/^plugin\\/plugin_shape_invalid: invalid \\$MERGE directive at m: 9007199254740992 \\[/"
+              }
+            }
+          },
+          {
+            "err": true,
+            "in": {
+              "ref": "r",
+              "shape": {
+                "m": {
+                  "$MERGE": 9223372036854776000
+                }
+              }
+            },
+            "match": {
+              "err": {
+                "code": "plugin_shape_invalid",
+                "message": "/^plugin\\/plugin_shape_invalid: invalid \\$MERGE directive at m: 9223372036854776000 \\[/"
+              }
+            }
+          },
+          {
+            "err": true,
+            "in": {
+              "ref": "r",
+              "shape": {
+                "m": {
+                  "$MERGE": -9223372036854776000
+                }
+              }
+            },
+            "match": {
+              "err": {
+                "code": "plugin_shape_invalid",
+                "message": "/^plugin\\/plugin_shape_invalid: invalid \\$MERGE directive at m: -9223372036854776000 \\[/"
+              }
+            }
+          },
+          {
+            "err": true,
+            "in": {
+              "ref": "r",
+              "shape": {
+                "m": {
+                  "$MERGE": 100000000000000000000
+                }
+              }
+            },
+            "match": {
+              "err": {
+                "code": "plugin_shape_invalid",
+                "message": "/^plugin\\/plugin_shape_invalid: invalid \\$MERGE directive at m: 100000000000000000000 \\[/"
+              }
+            }
+          },
+          {
+            "err": true,
+            "id": "config/optmergebad#number-exponent",
+            "in": {
+              "ref": "r",
+              "shape": {
+                "m": {
+                  "$MERGE": 1e+21
+                }
+              }
+            },
+            "match": {
+              "err": {
+                "code": "plugin_shape_invalid",
+                "message": "/^plugin\\/plugin_shape_invalid: invalid \\$MERGE directive at m: 1e\\+21 \\[/"
+              }
+            }
+          },
+          {
+            "err": true,
+            "in": {
+              "ref": "r",
+              "shape": {
+                "m": {
+                  "$MERGE": 1e+300
+                }
+              }
+            },
+            "match": {
+              "err": {
+                "code": "plugin_shape_invalid",
+                "message": "/^plugin\\/plugin_shape_invalid: invalid \\$MERGE directive at m: 1e\\+300 \\[/"
+              }
+            }
+          },
+          {
+            "err": true,
+            "in": {
+              "ref": "r",
+              "shape": {
+                "m": {
+                  "$MERGE": 1.7976931348623157e+308
+                }
+              }
+            },
+            "match": {
+              "err": {
+                "code": "plugin_shape_invalid",
+                "message": "/^plugin\\/plugin_shape_invalid: invalid \\$MERGE directive at m: 1\\.7976931348623157e\\+308 \\[/"
+              }
+            }
+          },
+          {
+            "err": true,
+            "id": "config/optmergebad#number-small",
+            "in": {
+              "ref": "r",
+              "shape": {
+                "m": {
+                  "$MERGE": 0.000001
+                }
+              }
+            },
+            "match": {
+              "err": {
+                "code": "plugin_shape_invalid",
+                "message": "/^plugin\\/plugin_shape_invalid: invalid \\$MERGE directive at m: 0\\.000001 \\[/"
+              }
+            }
+          },
+          {
+            "err": true,
+            "in": {
+              "ref": "r",
+              "shape": {
+                "m": {
+                  "$MERGE": 1e-7
+                }
+              }
+            },
+            "match": {
+              "err": {
+                "code": "plugin_shape_invalid",
+                "message": "/^plugin\\/plugin_shape_invalid: invalid \\$MERGE directive at m: 1e-7 \\[/"
+              }
+            }
+          },
+          {
+            "err": true,
+            "in": {
+              "ref": "r",
+              "shape": {
+                "m": {
+                  "$MERGE": 5e-324
+                }
+              }
+            },
+            "match": {
+              "err": {
+                "code": "plugin_shape_invalid",
+                "message": "/^plugin\\/plugin_shape_invalid: invalid \\$MERGE directive at m: 5e-324 \\[/"
+              }
+            }
+          },
+          {
+            "err": true,
+            "id": "config/optmergebad#number-tie",
+            "in": {
+              "ref": "r",
+              "shape": {
+                "m": {
+                  "$MERGE": 1000000000000000.2
+                }
+              }
+            },
+            "match": {
+              "err": {
+                "code": "plugin_shape_invalid",
+                "message": "/^plugin\\/plugin_shape_invalid: invalid \\$MERGE directive at m: 1000000000000000\\.2 \\[/"
+              }
+            }
+          },
+          {
+            "err": true,
+            "in": {
+              "ref": "r",
+              "shape": {
+                "m": {
+                  "$MERGE": -1698647315214360.8
+                }
+              }
+            },
+            "match": {
+              "err": {
+                "code": "plugin_shape_invalid",
+                "message": "/^plugin\\/plugin_shape_invalid: invalid \\$MERGE directive at m: -1698647315214360\\.8 \\[/"
+              }
+            }
+          },
+          {
+            "err": true,
+            "in": {
+              "ref": "r",
+              "shape": {
+                "m": {
+                  "$MERGE": 190279054667019.12
+                }
+              }
+            },
+            "match": {
+              "err": {
+                "code": "plugin_shape_invalid",
+                "message": "/^plugin\\/plugin_shape_invalid: invalid \\$MERGE directive at m: 190279054667019\\.12 \\[/"
+              }
+            }
           }
         ]
       },

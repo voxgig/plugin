@@ -154,6 +154,61 @@ object Run {
   }
 
   // A priority JSON cannot state, so the corpus holds none of these.
+  // A number is written as `JSON.stringify` writes it. The corpus cannot
+  // state NaN, an infinity or negative zero, so they are tried here.
+  private def numbersWritten(): Unit = {
+    def refused(value: Value): String =
+      try {
+        Plugin.resolveOptions(
+          Value.map("ref" -> VStr("r"), "shape" -> Value.map("m" -> Value.map("$MERGE" -> value)))
+        )
+        "no error"
+      } catch {
+        case e: PluginError => e.getMessage
+        case e: Exception   => "raised " + e.getClass.getSimpleName + ": " + e.getMessage
+      }
+
+    def check(value: Value, want: String): Unit = {
+      val got =
+        try value.json
+        catch { case e: Exception => "raised " + e.getClass.getSimpleName + ": " + e.getMessage }
+      if (want != got) failures += ("number: " + want + " is written as " + got)
+      val message = refused(value)
+      if (!message.startsWith("plugin/plugin_shape_invalid: invalid $MERGE directive at m: " + want + " [")) {
+        failures += ("number: " + want + " in a message: " + message)
+      }
+    }
+
+    val tiny = java.lang.Double.MIN_VALUE
+    val cases = List[(Double, String)](
+      (Double.NaN, "null"), (Double.PositiveInfinity, "null"), (Double.NegativeInfinity, "null"),
+      (0.0, "0"), (-0.0, "0"),
+      (9007199254740992.0, "9007199254740992"), (9007199254740994.0, "9007199254740994"),
+      (9223372036854775808.0, "9223372036854776000"), (18446744073709551616.0, "18446744073709552000"),
+      (1e21, "1e+21"), (1e-7, "1e-7"), (tiny, "5e-324"),
+      (Double.MaxValue, "1.7976931348623157e+308"),
+      (1e20, "100000000000000000000"), (1e300, "1e+300"), (1e-6, "0.000001"),
+      (0.30000000000000004, "0.30000000000000004"), (1.5, "1.5"), (100.0, "100"),
+      (123456789012345680000.0, "123456789012345680000"), (1e16, "10000000000000000"),
+      (999999999999999900000.0, "999999999999999900000"), (1e22, "1e+22"), (1e23, "1e+23"),
+      (1.5e-10, "1.5e-10"), (4.35, "4.35"), (0.000001234, "0.000001234"), (1.2345e-7, "1.2345e-7"),
+      (3 * tiny, "1.5e-323"), (2.2250738585072014e-308, "2.2250738585072014e-308"),
+      (0.1, "0.1"), (1.0 / 3.0, "0.3333333333333333"), (5e-7, "5e-7"), (12345.678, "12345.678")
+    )
+    for ((value, text) <- cases) {
+      check(VNum(value), text)
+      check(VNum(-value), if ("null" == text || "0" == text) text else "-" + text)
+    }
+
+    check(
+      Value.list(
+        VNum(1e300), VNum(-1e300), VNum(2.0), VNum(0.5), VNum(-0.0), VNum(Double.NaN),
+        Value.map("b" -> VNum(-0.0), "a" -> Value.list(VNum(Double.PositiveInfinity)))
+      ),
+      "[1e+300,-1e+300,2,0.5,0,null,{\"a\":[null],\"b\":0}]"
+    )
+  }
+
   private def priorities(): Unit = {
     val nan = Double.NaN
     val inf = Double.PositiveInfinity
@@ -312,6 +367,7 @@ object Run {
     minusZero()
     nanBands()
     priorities()
+    numbersWritten()
 
     if (failures.isEmpty) {
       println(

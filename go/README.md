@@ -61,6 +61,13 @@ A provider's `Priority` is a `*float64`, as an order block's `Band` is:
 nil is none given. A priority that is no number in a document decodes
 to nil and not to an error.
 
+A number is written as the canonical writes it, in an error's message
+and where `json.Marshal` encodes an `OrderBlock`, an `OrderRef` or a
+`Why`: the fewest digits that read back, `0` for negative zero, and
+`null` for NaN and an infinity, which `encoding/json` refuses. A whole
+number of one of Go's integer types is written as the double nearest it,
+so `9007199254740993` is `9007199254740992`.
+
 ## Two things this port does differently, on purpose
 
 **Errors are returned, not raised.** Every fallible function returns

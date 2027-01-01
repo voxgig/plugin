@@ -286,6 +286,116 @@ inf = Float::INFINITY
   FAILURES << "priority: #{name}: got #{got}, want #{want}" unless want == got
 end
 
+# A number is written as JSON.stringify writes it. The corpus cannot state
+# NaN, an infinity or negative zero, and a whole number past 2^53 is ruby's
+# own, so they are tried here.
+refused = lambda do |shape|
+  VoxgigPlugin.resolve_options({ 'ref' => 'r', 'shape' => shape })
+  'no error'
+rescue VoxgigPlugin::PluginError => e
+  e.message
+rescue StandardError => e
+  "raised #{e.class}: #{e.message}"
+end
+
+attempt = lambda do |run|
+  run.call
+rescue StandardError => e
+  "raised #{e.class}: #{e.message}"
+end
+
+tiny = Float::MIN * Float::EPSILON
+[
+  [Float::NAN, 'null'], [Float::INFINITY, 'null'], [-Float::INFINITY, 'null'],
+  [0.0, '0'], [-0.0, '0'], [0, '0'],
+  [9007199254740992.0, '9007199254740992'], [9007199254740994.0, '9007199254740994'],
+  [9223372036854775808.0, '9223372036854776000'], [18446744073709551616.0, '18446744073709552000'],
+  [1e21, '1e+21'], [1e-7, '1e-7'], [tiny, '5e-324'],
+  [Float::MAX, '1.7976931348623157e+308'],
+  [1e20, '100000000000000000000'], [1e300, '1e+300'], [1e-6, '0.000001'],
+  [0.30000000000000004, '0.30000000000000004'], [1.5, '1.5'], [100.0, '100'], [100, '100'],
+  [123456789012345680000.0, '123456789012345680000'], [1e16, '10000000000000000'],
+  [999999999999999900000.0, '999999999999999900000'], [1e22, '1e+22'], [1e23, '1e+23'],
+  [1.5e-10, '1.5e-10'], [4.35, '4.35'], [0.000001234, '0.000001234'], [1.2345e-7, '1.2345e-7'],
+  [3 * tiny, '1.5e-323'], [2.2250738585072014e-308, '2.2250738585072014e-308'],
+  [0.1, '0.1'], [1.0 / 3.0, '0.3333333333333333'], [5e-7, '5e-7'], [12345.678, '12345.678'],
+  # Whole numbers of ruby's own.
+  [9007199254740993, '9007199254740992'], [9007199254740995, '9007199254740996'],
+  [1152921504606846977, '1152921504606847000'], [9223372036854775807, '9223372036854776000'],
+  [18446744073709551615, '18446744073709552000'], [10**21, '1e+21'], [10**400, 'null'],
+  [2**1024 - 2**971, '1.7976931348623157e+308'],
+  [2**1024 - 2**970 - 1, '1.7976931348623157e+308'],
+  [2**1024 - 2**970, 'null']
+].each do |value, text|
+  signed = %w[null 0].include?(text) ? text : "-#{text}"
+  [[value, text], [-value, signed]].each do |given, want|
+    got = attempt.call(-> { VoxgigPlugin.compactjson(given) })
+    FAILURES << "number: #{want} is written as #{got}" unless want == got
+
+    detail = attempt.call(-> { VoxgigPlugin.formaterror('x', 't', { 'match' => given }) })
+    FAILURES << "number: #{want} in a detail: #{detail}" unless "plugin/x: t [match=#{want}]" == detail
+
+    message = refused.call({ 'm' => { '$MERGE' => given } })
+    head = "plugin/plugin_shape_invalid: invalid $MERGE directive at m: #{want} ["
+    FAILURES << "number: #{want} in a message: #{message}" unless message.start_with?(head)
+
+    message = refused.call({ 'm' => { '$MERGE' => { 'deep' => given } } })
+    head = "plugin/plugin_shape_invalid: invalid $MERGE deep at m: #{want} ["
+    FAILURES << "number: #{want} as a depth: #{message}" unless 'no error' == message || message.start_with?(head)
+  end
+end
+
+# A number where text is wanted is joined in as the canonical's `+` joins
+# it, which names NaN and an infinity.
+[
+  [1e21, '1e+21'], [1e-7, '1e-7'], [100.0, '100'], [100, '100'],
+  [0.30000000000000004, '0.30000000000000004'],
+  [123456789012345680000.0, '123456789012345680000'], [1e300, '1e+300'],
+  [tiny, '5e-324'], [-2.5e-7, '-2.5e-7'], [-0.0, '0'],
+  [9007199254740993, '9007199254740992'],
+  [Float::NAN, 'NaN'], [Float::INFINITY, 'Infinity'], [-Float::INFINITY, '-Infinity'],
+  [10**400, 'Infinity'], [-(10**400), '-Infinity']
+].each do |value, want|
+  [
+    ['plugin/plugin_bad_range: invalid range: ', -> { VoxgigPlugin.parse_range(value) }],
+    ['plugin/plugin_bad_range: invalid version: ', -> { VoxgigPlugin.parse_version(value) }],
+    ['plugin/plugin_bad_name: invalid plugin name: ', -> { VoxgigPlugin.format_ref(value, '') }],
+    ['plugin/plugin_bad_tag: invalid plugin tag: ', -> { VoxgigPlugin.format_ref('a', value) }],
+    ['plugin/plugin_definition_name: invalid definition name: ',
+     -> { VoxgigPlugin::Catalog.new.add({ 'name' => value }) }]
+  ].each do |head, run|
+    got = begin
+      run.call
+      'no error'
+    rescue VoxgigPlugin::PluginError => e
+      e.message
+    rescue StandardError => e
+      "raised #{e.class}: #{e.message}"
+    end
+    FAILURES << "number: #{head}#{want} is #{got}" unless head + want == got.split(' [')[0]
+  end
+end
+
+# Numbers inside a value are written, and what is no number is written as
+# it was.
+held = []
+held << { 'again' => held }
+[
+  [[1e300, -1e300, 2.0, 0.5, -0.0, Float::NAN, { 'b' => -0.0, 'a' => [Float::INFINITY, 9007199254740993] }],
+   '[1e+300,-1e+300,2,0.5,0,null,{"b":0,"a":[null,9007199254740992]}]'],
+  [{}, '{}'], [[], '[]'], [{ 'a' => { 'b' => [] } }, '{"a":{"b":[]}}'],
+  [['<a&b>', nil, true, 'é', :sym], '["<a&b>",null,true,"é","sym"]'],
+  [{ 2 => 'x', :k => 'y', nil => 'z' }, '{"2":"x","k":"y","":"z"}'],
+  [held, 'raised JSON::NestingError']
+].each do |value, want|
+  got = begin
+    VoxgigPlugin.formaterror('x', 't', { 'match' => value }).sub('plugin/x: t [match=', '').chomp(']')
+  rescue StandardError => e
+    "raised #{e.class}"
+  end
+  FAILURES << "number: #{want} in a detail is written as #{got}" unless want == got
+end
+
 # ---- report ---------------------------------------------------------
 
 if FAILURES.empty?

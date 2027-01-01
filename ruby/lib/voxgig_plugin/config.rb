@@ -300,12 +300,12 @@ module VoxgigPlugin
         next if n.is_a?(Integer) && n >= 1
 
         fail_with('plugin_shape_invalid',
-                  "invalid $MERGE deep at #{k}: #{JSON.generate(n)}",
+                  "invalid $MERGE deep at #{k}: #{compactjson(n)}",
                   { 'key' => k, 'directive' => directive })
       end
 
       fail_with('plugin_shape_invalid',
-                "invalid $MERGE directive at #{k}: #{JSON.generate(directive)}",
+                "invalid $MERGE directive at #{k}: #{compactjson(directive)}",
                 { 'key' => k, 'directive' => directive })
     end
   end

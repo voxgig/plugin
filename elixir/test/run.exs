@@ -30,7 +30,7 @@ defmodule Run do
         run_section(spec, name, subjects, failures, entries)
       end)
 
-    failures = failures ++ coverage(spec, entries) ++ native() ++ surrogates() ++ pastrange() ++ pastbands() ++ nearest() ++ priorities()
+    failures = failures ++ coverage(spec, entries) ++ native() ++ surrogates() ++ pastrange() ++ pastbands() ++ nearest() ++ priorities() ++ numbers_written()
     report(failures, entries, length(sections()))
   end
 
@@ -321,6 +321,75 @@ defmodule Run do
     exponent = shift + 52 + 1023 + if(carried, do: 1, else: 0)
     <<double::float>> = <<0::1, exponent::11, fraction::52>>
     double
+  end
+
+  # A number is written as `JSON.stringify` writes it. The corpus cannot
+  # state negative zero, and the port's reader gives no whole number past
+  # 2^53, so both are tried here. No BEAM float is NaN or infinite: a whole
+  # number past every double stands for an infinite one.
+  defp numbers_written do
+    tiny = 5.0e-324
+    top = Integer.pow(2, 1024)
+
+    cases = [
+      {0.0, "0"}, {-0.0, "0"}, {0, "0"},
+      {9_007_199_254_740_992.0, "9007199254740992"}, {9_007_199_254_740_994.0, "9007199254740994"},
+      {9_223_372_036_854_775_808.0, "9223372036854776000"},
+      {18_446_744_073_709_551_616.0, "18446744073709552000"},
+      {1.0e21, "1e+21"}, {1.0e-7, "1e-7"}, {tiny, "5e-324"},
+      {1.7976931348623157e308, "1.7976931348623157e+308"},
+      {1.0e20, "100000000000000000000"}, {1.0e300, "1e+300"}, {1.0e-6, "0.000001"},
+      {0.30000000000000004, "0.30000000000000004"}, {1.5, "1.5"}, {100.0, "100"}, {100, "100"},
+      {123_456_789_012_345_680_000.0, "123456789012345680000"}, {1.0e16, "10000000000000000"},
+      {999_999_999_999_999_900_000.0, "999999999999999900000"}, {1.0e22, "1e+22"}, {1.0e23, "1e+23"},
+      {1.5e-10, "1.5e-10"}, {4.35, "4.35"}, {0.000001234, "0.000001234"}, {1.2345e-7, "1.2345e-7"},
+      {3 * tiny, "1.5e-323"}, {2.2250738585072014e-308, "2.2250738585072014e-308"},
+      {0.1, "0.1"}, {1.0 / 3.0, "0.3333333333333333"}, {5.0e-7, "5e-7"}, {12345.678, "12345.678"},
+      # Whole numbers of elixir's own.
+      {9_007_199_254_740_993, "9007199254740992"}, {9_007_199_254_740_995, "9007199254740996"},
+      {1_152_921_504_606_846_977, "1152921504606847000"},
+      {9_223_372_036_854_775_807, "9223372036854776000"},
+      {18_446_744_073_709_551_615, "18446744073709552000"},
+      {18_455_751_272_964_294_657, "18455751272964297000"},
+      {Integer.pow(10, 21), "1e+21"}, {Integer.pow(10, 400), "null"},
+      {top - Integer.pow(2, 971), "1.7976931348623157e+308"},
+      {top - Integer.pow(2, 970) - 1, "1.7976931348623157e+308"},
+      {top - Integer.pow(2, 970), "null"}, {top, "null"}
+    ]
+
+    signed = fn text -> if text in ["null", "0"], do: text, else: "-" <> text end
+
+    pairs =
+      for {value, text} <- cases, {given, want} <- [{value, text}, {-value, signed.(text)}] do
+        got =
+          try do
+            Types.encode(given)
+          rescue
+            error -> "raised " <> inspect(error)
+          end
+
+        message = refused(given)
+        head = "plugin/plugin_shape_invalid: invalid $MERGE directive at m: " <> want <> " ["
+
+        [
+          if(want != got, do: "number: #{want} is written as #{got}"),
+          if(not String.starts_with?(message, head), do: "number: #{want} in a message: #{message}")
+        ]
+      end
+
+    inside = Types.encode([1.0e300, -1.0e300, 2.0, 0.5, -0.0, %{"b" => -0.0, "a" => [9_007_199_254_740_993]}])
+    want = "[1e+300,-1e+300,2,0.5,0,{\"a\":[9007199254740992],\"b\":0}]"
+    nested = if want != inside, do: ["number: #{want} is written as #{inside}"], else: []
+
+    Enum.reject(List.flatten(pairs), &is_nil/1) ++ nested
+  end
+
+  defp refused(value) do
+    Plugin.resolve_options(%{"ref" => "r", "shape" => %{"m" => %{"$MERGE" => value}}})
+    "no error"
+  rescue
+    error in Voxgig.Plugin.Error -> error.message
+    error -> "raised " <> inspect(error)
   end
 
   # A priority JSON cannot state, so the corpus holds none of these. No

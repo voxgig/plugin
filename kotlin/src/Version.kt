@@ -53,7 +53,7 @@ object Version {
      */
     fun parseRange(range: Any?): Map<String, Any?> {
         if (range !is String || "" == range) {
-            Types.fail("plugin_bad_range", "invalid range: $range", mapOf("range" to range))
+            Types.fail("plugin_bad_range", "invalid range: ${Json.joined(range)}", mapOf("range" to range))
         }
         val tilde = range.startsWith("~")
         val body = if (tilde) range.substring(1) else range
@@ -77,7 +77,7 @@ object Version {
 
     fun parseVersion(version: Any?): List<Double> {
         if (version !is String) {
-            Types.fail("plugin_bad_range", "invalid version: $version", mapOf("version" to version))
+            Types.fail("plugin_bad_range", "invalid version: ${Json.joined(version)}", mapOf("version" to version))
         }
         val m = VERSION_RE.matchEntire(version)
             ?: Types.fail(

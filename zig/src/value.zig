@@ -324,15 +324,54 @@ pub fn clone(v: ?*const Value) ?*Value {
 
 // --- json -------------------------------------------------------------
 
-/// An integral float renders as an integer: the corpus's expected values
-/// are written `1`, not `1.0`, and a port that emits the latter fails
-/// every comparison for a reason that has nothing to do with the
-/// behaviour under test.
+/// A number as `JSON.stringify` writes it: the fewest digits that read
+/// back, plain from 1e-6 up to 1e21 and with an exponent outside that. NaN
+/// and the infinities are null. `{e}` gives those digits, and always an
+/// exponent.
 pub fn numStr(n: f64) []const u8 {
-    if (std.math.isFinite(n) and n == @trunc(n) and @abs(n) < 1e18) {
-        return print("{d}", .{@as(i64, @intFromFloat(n))});
+    if (!std.math.isFinite(n)) return "null";
+    if (0 == n) return "0";
+
+    var text: [64]u8 = undefined;
+    const shown = std.fmt.bufPrint(&text, "{e}", .{@abs(n)}) catch return "null";
+    const mark = std.mem.indexOfScalar(u8, shown, 'e') orelse return "null";
+    const point = (std.fmt.parseInt(i32, shown[mark + 1 ..], 10) catch return "null") + 1;
+
+    var digits: [64]u8 = undefined;
+    var count: usize = 0;
+    for (shown[0..mark]) |ch| {
+        if ('.' != ch) {
+            digits[count] = ch;
+            count += 1;
+        }
     }
-    return print("{d}", .{n});
+    while (1 < count and '0' == digits[count - 1]) count -= 1;
+    const held: i32 = @intCast(count);
+
+    var out = List(u8).init(arena());
+    if (n < 0) out.append('-') catch @panic("oom");
+    if (held <= point and point <= 21) {
+        out.appendSlice(digits[0..count]) catch @panic("oom");
+        out.appendNTimes('0', @intCast(point - held)) catch @panic("oom");
+    } else if (0 < point and point <= 21) {
+        const whole: usize = @intCast(point);
+        out.appendSlice(digits[0..whole]) catch @panic("oom");
+        out.append('.') catch @panic("oom");
+        out.appendSlice(digits[whole..count]) catch @panic("oom");
+    } else if (-6 < point and point <= 0) {
+        out.appendSlice("0.") catch @panic("oom");
+        out.appendNTimes('0', @intCast(-point)) catch @panic("oom");
+        out.appendSlice(digits[0..count]) catch @panic("oom");
+    } else {
+        out.append(digits[0]) catch @panic("oom");
+        if (1 < count) {
+            out.append('.') catch @panic("oom");
+            out.appendSlice(digits[1..count]) catch @panic("oom");
+        }
+        const power = print("e{s}{d}", .{ if (point < 1) "-" else "+", @abs(point - 1) });
+        out.appendSlice(power) catch @panic("oom");
+    }
+    return out.items;
 }
 
 fn escape(s: []const u8, buf: *List(u8)) void {

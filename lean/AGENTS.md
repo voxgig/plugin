@@ -92,9 +92,12 @@ the build if no binary appears.
   metacharacter it cannot evaluate rather than quietly reporting a
   mismatch.
 - **`Float.toString` that agrees with anyone** — it is fixed to six
-  decimals, so `1.5` rendered as `1.500000`. `Value.numStr` trims the
-  trailing zeros; a value needing more than six decimals would be lossy
-  in Lean's own `toString` before it reached us.
+  decimals, so `1.5` rendered as `1.500000` and `1e-7` as `0.000000`.
+  `Value.numStr` does not call it: `shortest` takes the double's bits
+  and finds, in `Nat` arithmetic, the fewest digits that read back, and
+  `numStr` lays them out as `JSON.stringify` does. Of two texts equally
+  near it takes the one that ends in an even digit, as the canonical
+  does.
 
 `at`, `prefix`, `from` and `instance` are all keywords, so the
 accessors and locals that would use those names are spelled `idx`,

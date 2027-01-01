@@ -4,8 +4,10 @@ import voxgig.plugin.Binding
 import voxgig.plugin.BindingFn
 import voxgig.plugin.Capability
 import voxgig.plugin.Graph
+import voxgig.plugin.Json
 import voxgig.plugin.OrderNode
 import voxgig.plugin.Plugin
+import voxgig.plugin.PluginError
 import voxgig.plugin.Point
 import voxgig.plugin.Refs
 import voxgig.plugin.Resolve
@@ -218,6 +220,7 @@ object Run {
 
         nanBands(keep)
         priorities()
+        numbersWritten()
 
         if (failures.isEmpty()) {
             println("kotlin: $ranEntries corpus entries across $ranSections sections, all pass")
@@ -302,6 +305,107 @@ object Run {
                 "raised ${e.javaClass.simpleName}: ${e.message}"
             }
             if (want != got) failures.add("nan band: $name: got $got, want $want")
+        }
+    }
+
+    // A number is written as `JSON.stringify` writes it. The corpus cannot
+    // state NaN, an infinity or negative zero, and the reader gives none of
+    // kotlin's whole number types, so they are tried here.
+    private fun numbersWritten() {
+        fun refused(value: Any?): String = try {
+            Plugin.resolveOptions(mapOf("ref" to "r", "shape" to mapOf("m" to mapOf("\$MERGE" to value))))
+            "no error"
+        } catch (e: PluginError) {
+            e.message ?: ""
+        } catch (e: Exception) {
+            "raised ${e.javaClass.simpleName}: ${e.message}"
+        }
+
+        fun check(value: Any?, want: String) {
+            val got = try {
+                Json.write(value)
+            } catch (e: Exception) {
+                "raised ${e.javaClass.simpleName}: ${e.message}"
+            }
+            if (want != got) failures.add("number: $want is written as $got")
+            val message = refused(value)
+            if (!message.startsWith("plugin/plugin_shape_invalid: invalid \$MERGE directive at m: $want [")) {
+                failures.add("number: $want in a message: $message")
+            }
+        }
+
+        val tiny = java.lang.Double.MIN_VALUE
+        val cases = listOf(
+            Double.NaN to "null", Double.POSITIVE_INFINITY to "null", Double.NEGATIVE_INFINITY to "null",
+            0.0 to "0", -0.0 to "0",
+            9007199254740992.0 to "9007199254740992", 9007199254740994.0 to "9007199254740994",
+            9223372036854775808.0 to "9223372036854776000", 18446744073709551616.0 to "18446744073709552000",
+            1e21 to "1e+21", 1e-7 to "1e-7", tiny to "5e-324",
+            Double.MAX_VALUE to "1.7976931348623157e+308",
+            1e20 to "100000000000000000000", 1e300 to "1e+300", 1e-6 to "0.000001",
+            0.30000000000000004 to "0.30000000000000004", 1.5 to "1.5", 100.0 to "100",
+            123456789012345680000.0 to "123456789012345680000", 1e16 to "10000000000000000",
+            999999999999999900000.0 to "999999999999999900000", 1e22 to "1e+22", 1e23 to "1e+23",
+            1.5e-10 to "1.5e-10", 4.35 to "4.35", 0.000001234 to "0.000001234", 1.2345e-7 to "1.2345e-7",
+            3 * tiny to "1.5e-323", 2.2250738585072014e-308 to "2.2250738585072014e-308",
+            0.1 to "0.1", 1.0 / 3.0 to "0.3333333333333333", 5e-7 to "5e-7", 12345.678 to "12345.678"
+        )
+        for ((value, text) in cases) {
+            check(value, text)
+            check(-value, if ("null" == text || "0" == text) text else "-$text")
+        }
+
+        val two = java.math.BigInteger.valueOf(2)
+        val hosts = listOf<Pair<Any?, String>>(
+            5 to "5", 5L to "5", 5.toShort() to "5", (-128).toByte() to "-128",
+            9007199254740993L to "9007199254740992", -9007199254740993L to "-9007199254740992",
+            9007199254740995L to "9007199254740996", 1152921504606846977L to "1152921504606847000",
+            Long.MAX_VALUE to "9223372036854776000", Long.MIN_VALUE to "-9223372036854776000",
+            0.5f to "0.5", 0.1f to "0.10000000149011612", Float.POSITIVE_INFINITY to "null",
+            two.pow(64).subtract(java.math.BigInteger.ONE) to "18446744073709552000",
+            java.math.BigInteger.TEN.pow(400) to "null",
+            java.math.BigDecimal("1e21") to "1e+21", java.math.BigDecimal("0.1") to "0.1",
+            java.math.BigDecimal("9007199254740993") to "9007199254740992"
+        )
+        for ((value, text) in hosts) check(value, text)
+
+        check(
+            listOf(1e300, -1e300, 2.0, 0.5, -0.0, Double.NaN, mapOf("b" to -0.0, "a" to listOf(9007199254740993L))),
+            "[1e+300,-1e+300,2,0.5,0,null,{\"a\":[9007199254740992],\"b\":0}]"
+        )
+
+        // A number where text is wanted is joined in as the canonical's `+`
+        // joins it, which names NaN and an infinity.
+        val joined = listOf<Pair<Any?, String>>(
+            1e21 to "1e+21", 1e-7 to "1e-7", 100.0 to "100", 100 to "100",
+            0.30000000000000004 to "0.30000000000000004",
+            123456789012345680000.0 to "123456789012345680000", 1e300 to "1e+300",
+            tiny to "5e-324", -2.5e-7 to "-2.5e-7", -0.0 to "0",
+            9007199254740993L to "9007199254740992",
+            Double.NaN to "NaN", Double.POSITIVE_INFINITY to "Infinity",
+            Double.NEGATIVE_INFINITY to "-Infinity",
+            java.math.BigInteger.TEN.pow(400) to "Infinity"
+        )
+        for ((value, text) in joined) {
+            val sites = listOf<Pair<String, () -> Any?>>(
+                "plugin/plugin_bad_range: invalid range: " to { Version.parseRange(value) },
+                "plugin/plugin_bad_range: invalid version: " to { Version.parseVersion(value) },
+                "plugin/plugin_bad_name: invalid plugin name: " to { Refs.formatRef(value, "") },
+                "plugin/plugin_bad_tag: invalid plugin tag: " to { Refs.formatRef("a", value) },
+                "plugin/plugin_definition_name: invalid definition name: " to
+                    { Plugin.makeCatalog().add(mapOf("name" to value)) }
+            )
+            for ((head, run) in sites) {
+                val got = try {
+                    run()
+                    "no error"
+                } catch (e: PluginError) {
+                    e.message ?: ""
+                } catch (e: Exception) {
+                    "raised ${e.javaClass.simpleName}: ${e.message}"
+                }
+                if (head + text != got.substringBefore(" [")) failures.add("number: $head$text is $got")
+            }
         }
     }
 

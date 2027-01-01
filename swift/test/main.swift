@@ -318,6 +318,48 @@ for (name, want, run) in priorityCases {
     }
 }
 
+// A number is written as `JSON.stringify` writes it. The corpus cannot
+// state NaN, an infinity or negative zero, so they are tried here.
+func refused(_ n: Double) -> String {
+    let shape: Value = .map(["m": .map(["$MERGE": .num(n)])])
+    do {
+        _ = try Config.resolveOptions(.map(["ref": .str("r"), "shape": shape]))
+        return "no error"
+    } catch let e as PluginError {
+        return e.message
+    } catch {
+        return "another error: \(error)"
+    }
+}
+
+let writtenCases: [(Double, String)] = [
+    (Double.nan, "null"), (inf, "null"), (-inf, "null"), (0.0, "0"), (minusZero, "0"),
+    (9007199254740992.0, "9007199254740992"), (9007199254740994.0, "9007199254740994"),
+    (9223372036854775808.0, "9223372036854776000"), (18446744073709551616.0, "18446744073709552000"),
+    (1e21, "1e+21"), (1e-7, "1e-7"), (Double.leastNonzeroMagnitude, "5e-324"),
+    (1.7976931348623157e308, "1.7976931348623157e+308"),
+    (1e20, "100000000000000000000"), (1e300, "1e+300"), (1e-6, "0.000001"),
+    (0.30000000000000004, "0.30000000000000004"), (1.5, "1.5"), (100.0, "100"),
+    (123456789012345680000.0, "123456789012345680000"), (1e16, "10000000000000000"),
+    (999999999999999900000.0, "999999999999999900000"), (1e22, "1e+22"), (1e23, "1e+23"),
+    (1.5e-10, "1.5e-10"), (4.35, "4.35"), (0.000001234, "0.000001234"), (1.2345e-7, "1.2345e-7"),
+    (3 * Double.leastNonzeroMagnitude, "1.5e-323"), (2.2250738585072014e-308, "2.2250738585072014e-308"),
+    (0.1, "0.1"), (1.0 / 3.0, "0.3333333333333333"), (5e-7, "5e-7"), (12345.678, "12345.678"),
+]
+for (n, text) in writtenCases {
+    let signed = "null" == text || "0" == text ? text : "-" + text
+    for (value, want) in [(n, text), (-n, signed)] {
+        let got = Value.num(value).json
+        if want != got {
+            failures.append("number: \(want) is written as \(got)")
+        }
+        let message = refused(value)
+        if !message.hasPrefix("plugin/plugin_shape_invalid: invalid $MERGE directive at m: \(want) [") {
+            failures.append("number: \(want) in a message: \(message)")
+        }
+    }
+}
+
 // EVERY CORPUS SECTION IS RUN. The per-section dispatch already fails on a
 // GROUP with no subject; this closes the level above, because a whole SECTION
 // the runner never mentions is a section silently not run.

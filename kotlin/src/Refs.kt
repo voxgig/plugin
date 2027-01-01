@@ -83,11 +83,11 @@ object Refs {
     fun formatRef(name: Any?, tag: Any? = null): String {
         val t = tag ?: ""
         if (!checkName(name)) {
-            Types.fail("plugin_bad_name", "invalid plugin name: $name", mapOf("name" to name))
+            Types.fail("plugin_bad_name", "invalid plugin name: ${Json.joined(name)}", mapOf("name" to name))
         }
         if (!checkTag(t)) {
             Types.fail(
-                "plugin_bad_tag", "invalid plugin tag: $t",
+                "plugin_bad_tag", "invalid plugin tag: ${Json.joined(t)}",
                 mapOf("name" to name, "tag" to t)
             )
         }

@@ -20,6 +20,12 @@ at `COMPONENT_MAX` is 2147483648, which an `Int` wraps to the negative bound;
 field goes in as a `Double` too, or `Types.same` will call it unequal to the
 `Double` the parser produced for the same literal.
 
+**`Double.toString` is not how a number is written.** It gives `1.0E21` and
+`1.0E-7` where `JSON.stringify` gives `1e+21` and `1e-7`, and a message carries
+the number. `Json.writeNumber` finds the fewest digits that read back and lays
+them out as the canonical does. `Json.write` takes any `Number`, as the double
+nearest it.
+
 **`Regex.matches` requires the WHOLE input.** So the ref grammar carries no
 `^`/`$` — writing them would suggest they are what rejects `"abc\n"`, and they
 are not. Reaching for `containsMatchIn` is the mutation `ref/name#trailing-newline`

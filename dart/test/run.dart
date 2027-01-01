@@ -226,6 +226,104 @@ void priorities() {
   }
 }
 
+// A number is written as `JSON.stringify` writes it. The corpus cannot
+// state NaN, an infinity or negative zero, and no JSON reader gives a whole
+// number of Dart's own past 2^53.
+void numbersWritten() {
+  String refused(num n) {
+    try {
+      p.resolveOptions({
+        'ref': 'r',
+        'shape': {
+          'm': {r'$MERGE': n}
+        }
+      });
+      return 'no error';
+    } on p.PluginError catch (e) {
+      return e.message;
+    } catch (e) {
+      return 'another error: $e';
+    }
+  }
+
+  final cases = <List<dynamic>>[
+    [double.nan, 'null'], [double.infinity, 'null'], [-double.infinity, 'null'],
+    [0.0, '0'], [-0.0, '0'], [0, '0'],
+    [9007199254740992.0, '9007199254740992'], [9007199254740994.0, '9007199254740994'],
+    [9223372036854775808.0, '9223372036854776000'], [18446744073709551616.0, '18446744073709552000'],
+    [1e21, '1e+21'], [1e-7, '1e-7'], [5e-324, '5e-324'],
+    [1.7976931348623157e308, '1.7976931348623157e+308'],
+    [1e20, '100000000000000000000'], [1e300, '1e+300'], [1e-6, '0.000001'],
+    [0.30000000000000004, '0.30000000000000004'], [1.5, '1.5'], [100.0, '100'], [100, '100'],
+    [123456789012345680000.0, '123456789012345680000'], [1e16, '10000000000000000'],
+    [999999999999999900000.0, '999999999999999900000'], [1e22, '1e+22'], [1e23, '1e+23'],
+    [1.5e-10, '1.5e-10'], [4.35, '4.35'], [0.000001234, '0.000001234'], [1.2345e-7, '1.2345e-7'],
+    [1.5e-323, '1.5e-323'], [2.2250738585072014e-308, '2.2250738585072014e-308'],
+    [0.1, '0.1'], [1 / 3, '0.3333333333333333'], [5e-7, '5e-7'], [12345.678, '12345.678'],
+    // Dart's own whole numbers.
+    [9007199254740993, '9007199254740992'], [9007199254740995, '9007199254740996'],
+    [9223372036854775807, '9223372036854776000'], [1000000000000000000, '1000000000000000000'],
+    [1152921504606846977, '1152921504606847000'],
+  ];
+  for (final c in cases) {
+    final num n = c[0];
+    final String text = c[1];
+    final signed = 'null' == text || '0' == text ? text : '-$text';
+    for (final one in [
+      [n, text],
+      [-n, signed]
+    ]) {
+      final want = one[1] as String;
+      String got;
+      try {
+        got = p.encode(one[0]);
+      } catch (e) {
+        got = 'raised $e';
+      }
+      if (want != got) failures.add('number: $want is written as $got');
+      final message = refused(one[0] as num);
+      if (!message.startsWith('plugin/plugin_shape_invalid: invalid \$MERGE directive at m: $want [')) {
+        failures.add('number: $want in a message: $message');
+      }
+    }
+  }
+
+  // A number where text is wanted is joined in as the canonical's `+` joins
+  // it, which names NaN and an infinity.
+  final joined = <List<dynamic>>[
+    [1e21, '1e+21'], [1e-7, '1e-7'], [100.0, '100'], [100, '100'],
+    [0.30000000000000004, '0.30000000000000004'],
+    [123456789012345680000.0, '123456789012345680000'], [1e300, '1e+300'],
+    [5e-324, '5e-324'], [-2.5e-7, '-2.5e-7'], [-0.0, '0'],
+    [9007199254740993, '9007199254740992'],
+    [double.nan, 'NaN'], [double.infinity, 'Infinity'], [-double.infinity, '-Infinity'],
+  ];
+  for (final c in joined) {
+    final num value = c[0];
+    final String text = c[1];
+    final sites = <String, dynamic Function()>{
+      'plugin/plugin_bad_range: invalid range: ': () => p.parseRange(value),
+      'plugin/plugin_bad_range: invalid version: ': () => p.parseVersion(value),
+      'plugin/plugin_bad_name: invalid plugin name: ': () => p.formatRef(value, ''),
+      'plugin/plugin_bad_tag: invalid plugin tag: ': () => p.formatRef('a', value),
+      'plugin/plugin_definition_name: invalid definition name: ': () =>
+          p.makeCatalog().add({'name': value}),
+    };
+    sites.forEach((head, run) {
+      String got;
+      try {
+        run();
+        got = 'no error';
+      } on p.PluginError catch (e) {
+        got = e.message;
+      } catch (e) {
+        got = 'another error: $e';
+      }
+      if (head + text != got.split(' [')[0]) failures.add('number: $head$text is $got');
+    });
+  }
+}
+
 void main() {
   final spec = corpus.corpus();
 
@@ -314,6 +412,7 @@ void main() {
   minusZero();
   nanBand();
   priorities();
+  numbersWritten();
 
   if (failures.isEmpty) {
     print('dart: $ranEntries corpus entries across $ranSections sections, '

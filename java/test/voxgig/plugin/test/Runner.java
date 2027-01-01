@@ -10,8 +10,10 @@ import java.util.function.Function;
 import voxgig.plugin.Config;
 import voxgig.plugin.Env;
 import voxgig.plugin.Graph;
+import voxgig.plugin.Json;
 import voxgig.plugin.Order;
 import voxgig.plugin.Plugin;
+import voxgig.plugin.PluginException;
 import voxgig.plugin.Point;
 import voxgig.plugin.Refs;
 import voxgig.plugin.Resolve;
@@ -288,6 +290,89 @@ public final class Runner {
     return rank(given).equals(String.join(" ", refs)) + " " + mark;
   }
 
+  private static String refused(Object value) {
+    try {
+      Config.resolveOptions(pairs("ref", "r", "shape", pairs("m", pairs("$MERGE", value))));
+      return "no error";
+    } catch (PluginException e) {
+      return e.getMessage();
+    } catch (RuntimeException e) {
+      return "raised " + e.getClass().getSimpleName() + ": " + e.getMessage();
+    }
+  }
+
+  private static void written(Object value, String want) {
+    String got;
+    try {
+      got = Json.write(value);
+    } catch (RuntimeException e) {
+      got = "raised " + e.getClass().getSimpleName() + ": " + e.getMessage();
+    }
+    if (!want.equals(got)) {
+      FAILURES.add("number: " + want + " is written as " + got);
+    }
+    String message = refused(value);
+    if (!message.startsWith("plugin/plugin_shape_invalid: invalid $MERGE directive at m: " + want + " [")) {
+      FAILURES.add("number: " + want + " in a message: " + message);
+    }
+  }
+
+  // A number is written as JSON.stringify writes it. The corpus cannot
+  // state NaN, an infinity or negative zero, and the reader gives none of
+  // Java's whole number types, so they are tried here.
+  private static void numbersWritten() {
+    Object[] cases = {
+      Double.NaN, "null", Double.POSITIVE_INFINITY, "null", Double.NEGATIVE_INFINITY, "null",
+      0.0, "0", -0.0, "0",
+      9007199254740992.0, "9007199254740992", 9007199254740994.0, "9007199254740994",
+      9223372036854775808.0, "9223372036854776000", 18446744073709551616.0, "18446744073709552000",
+      1e21, "1e+21", 1e-7, "1e-7", Double.MIN_VALUE, "5e-324",
+      Double.MAX_VALUE, "1.7976931348623157e+308",
+      1e20, "100000000000000000000", 1e300, "1e+300", 1e-6, "0.000001",
+      0.30000000000000004, "0.30000000000000004", 1.5, "1.5", 100.0, "100",
+      123456789012345680000.0, "123456789012345680000", 1e16, "10000000000000000",
+      999999999999999900000.0, "999999999999999900000", 1e22, "1e+22", 1e23, "1e+23",
+      1.5e-10, "1.5e-10", 4.35, "4.35", 0.000001234, "0.000001234", 1.2345e-7, "1.2345e-7",
+      3 * Double.MIN_VALUE, "1.5e-323", 2.2250738585072014e-308, "2.2250738585072014e-308",
+      0.1, "0.1", 1.0 / 3.0, "0.3333333333333333", 5e-7, "5e-7", 12345.678, "12345.678",
+    };
+    for (int i = 0; i < cases.length; i += 2) {
+      double value = (Double) cases[i];
+      String text = (String) cases[i + 1];
+      written(value, text);
+      written(-value, "null".equals(text) || "0".equals(text) ? text : "-" + text);
+    }
+
+    java.math.BigInteger two = java.math.BigInteger.TWO;
+    Object[] hosts = {
+      5, "5", 5L, "5", (short) 5, "5", (byte) -128, "-128",
+      9007199254740993L, "9007199254740992", -9007199254740993L, "-9007199254740992",
+      9007199254740995L, "9007199254740996", 1152921504606846977L, "1152921504606847000",
+      Long.MAX_VALUE, "9223372036854776000", Long.MIN_VALUE, "-9223372036854776000",
+      0.5f, "0.5", 0.1f, "0.10000000149011612", Float.POSITIVE_INFINITY, "null",
+      two.pow(64).subtract(java.math.BigInteger.ONE), "18446744073709552000",
+      java.math.BigInteger.TEN.pow(400), "null",
+      new java.math.BigDecimal("1e21"), "1e+21", new java.math.BigDecimal("0.1"), "0.1",
+      new java.math.BigDecimal("9007199254740993"), "9007199254740992",
+      new java.util.concurrent.atomic.AtomicLong(9007199254740993L), "9007199254740992",
+    };
+    for (int i = 0; i < hosts.length; i += 2) {
+      written(hosts[i], (String) hosts[i + 1]);
+    }
+
+    List<Object> inner = new ArrayList<>();
+    inner.add(9007199254740993L);
+    List<Object> value = new ArrayList<>();
+    for (Object item : new Object[] {1e300, -1e300, 2.0, 0.5, -0.0, Double.NaN}) {
+      value.add(item);
+    }
+    Map<String, Object> last = new TreeMap<>();
+    last.put("b", -0.0);
+    last.put("a", inner);
+    value.add(last);
+    written(value, "[1e+300,-1e+300,2,0.5,0,null,{\"a\":[9007199254740992],\"b\":0}]");
+  }
+
   // A priority JSON cannot state, so the corpus holds none of these.
   private static void priorities() {
     double nan = Double.NaN;
@@ -497,6 +582,7 @@ public final class Runner {
     hostbands();
     nanbands();
     priorities();
+    numbersWritten();
 
     // ---- coverage ----------------------------------------------------
     //

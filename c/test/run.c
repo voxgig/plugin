@@ -686,6 +686,119 @@ static void priorities(Tally *t) {
   }
 }
 
+/* --- a number in a message ------------------------------------------ */
+
+/* The corpus cannot state NaN, an infinity or negative zero. Each of
+ * these is tried with its sign turned too. */
+static const Number SHOWN[] = {
+  { NAN, "null" },
+  { INFINITY, "null" },
+  { 0, "0" },
+  { 9007199254740992.0, "9007199254740992" },
+  { 9007199254740994.0, "9007199254740994" },
+  { 9223372036854775808.0, "9223372036854776000" },
+  { 18446744073709551616.0, "18446744073709552000" },
+  { 1e21, "1e+21" },
+  { 1e-7, "1e-7" },
+  { 5e-324, "5e-324" },
+  { 1.7976931348623157e308, "1.7976931348623157e+308" },
+  { 1e20, "100000000000000000000" },
+  { 1e300, "1e+300" },
+  { 1e-6, "0.000001" },
+  { 0.30000000000000004, "0.30000000000000004" },
+  { 1.5, "1.5" },
+  { 100, "100" },
+  { 123456789012345680000.0, "123456789012345680000" },
+  { 1e16, "10000000000000000" },
+  { 999999999999999900000.0, "999999999999999900000" },
+  { 1e22, "1e+22" },
+  { 1e23, "1e+23" },
+  { 1.5e-10, "1.5e-10" },
+  { 4.35, "4.35" },
+  { 0.000001234, "0.000001234" },
+  { 1.2345e-7, "1.2345e-7" },
+  { 1.5e-323, "1.5e-323" },
+  { 2.2250738585072014e-308, "2.2250738585072014e-308" },
+  { 0.1, "0.1" },
+  { 1.0 / 3.0, "0.3333333333333333" },
+  { 5e-7, "5e-7" },
+  { 12345.678, "12345.678" },
+};
+
+/* The message resolveoptions refuses a $MERGE directive with. */
+static const char *unmerged(Value *directive) {
+  Value *merge = vmap(), *shape = vmap(), *input = vmap();
+  CatchFrame frame;
+  vset(merge, "$MERGE", directive);
+  vset(shape, "m", merge);
+  vset(input, "ref", vstr("r"));
+  vset(input, "shape", shape);
+  if (0 == PLUGIN_TRY(&frame)) {
+    resolveoptions(input);
+    PLUGIN_END(&frame);
+    return "no error";
+  }
+  return plugin_caught()->message;
+}
+
+static void shown(Tally *t, Value *given, const char *want) {
+  char head[256];
+  const char *got = vjson(given);
+  if (0 != strcmp(want, got)) {
+    t->failures++;
+    printf("number: %s is written as %s\n", want, got);
+  }
+  snprintf(head, sizeof(head), "plugin/x: t [match=%s]", want);
+  got = format_error("x", "t", details1("match", given));
+  if (0 != strcmp(head, got)) {
+    t->failures++;
+    printf("number: %s in a detail: %s\n", want, got);
+  }
+  snprintf(head, sizeof(head), "plugin/plugin_shape_invalid: invalid $MERGE directive at m: %s [",
+           want);
+  got = unmerged(given);
+  if (0 != strncmp(head, got, strlen(head))) {
+    t->failures++;
+    printf("number: %s in a message: %s\n", want, got);
+  }
+}
+
+static void shownnumber(Tally *t, double given, const char *want) {
+  char head[256];
+  Value *deep = vmap();
+  const char *got;
+  shown(t, vnum(given), want);
+  vset(deep, "deep", vnum(given));
+  snprintf(head, sizeof(head), "plugin/plugin_shape_invalid: invalid $MERGE deep at m: %s [", want);
+  got = unmerged(deep);
+  if (0 != strcmp("no error", got) && 0 != strncmp(head, got, strlen(head))) {
+    t->failures++;
+    printf("number: %s as a depth: %s\n", want, got);
+  }
+}
+
+static void shownnumbers(Tally *t) {
+  char signedtext[64];
+  Value *inside = vlist(), *held = vmap(), *deeper = vlist();
+  const double parts[] = { 1e300, -1e300, 2, 0.5, -0.0, NAN };
+
+  for (size_t i = 0; i < sizeof(SHOWN) / sizeof(SHOWN[0]); i++) {
+    const char *text = SHOWN[i].text;
+    bool bare = 0 == strcmp("null", text) || 0 == strcmp("0", text);
+    snprintf(signedtext, sizeof(signedtext), "%s%s", bare ? "" : "-", text);
+    shownnumber(t, SHOWN[i].num, text);
+    shownnumber(t, -SHOWN[i].num, signedtext);
+  }
+
+  for (size_t i = 0; i < sizeof(parts) / sizeof(parts[0]); i++) vpush(inside, vnum(parts[i]));
+  vpush(deeper, vnum(INFINITY));
+  vpush(deeper, vnum(9007199254740992.0));
+  vset(held, "b", vnum(-0.0));
+  vset(held, "a", deeper);
+  vpush(inside, held);
+  shown(t, inside, "[1e+300,-1e+300,2,0.5,0,null,{\"a\":[null,9007199254740992],\"b\":0}]");
+}
+
 int main(void) {
   Tally t = { 0, 0 };
 
@@ -710,6 +823,7 @@ int main(void) {
   numbers(&t);
   nanbands(&t);
   priorities(&t);
+  shownnumbers(&t);
 
   if (0 == t.entries) {
     printf("c: no corpus entries ran\n");

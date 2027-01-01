@@ -363,6 +363,12 @@ Fields appear in a fixed order — `host`, `ref`, `name`, `tag`, `point`,
 and rendered as compact JSON so a value containing a space or a bracket
 cannot break a parser.
 
+A number is written as `JSON.stringify` writes it, in every port: the
+fewest digits that read back to the same double, plain from `1e-6` up to
+`1e21` and with an exponent outside that (`1e+21`, `1e-7`), `0` for
+negative zero, and `null` for NaN and an infinity. A finite number in
+the text of a `$MERGE` message is written the same way.
+
 **Compare by code, never by wording.** A port's language is its own
 business; pinning the words would make every translation a corpus
 change. The *format* is what makes a log searchable across twenty

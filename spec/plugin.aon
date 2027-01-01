@@ -722,6 +722,48 @@ primary: config: {
     { id: 'config/optmergebad#names-directive'
       in: { ref: 'r', shape: { m: { '$MERGE': { deep: 0 } } } }
       err: true, match: { err: { message: '/\\$MERGE/' } } }
+    # A NUMBER IN A MESSAGE is written as `JSON.stringify` writes it: the
+    # fewest digits that read back, plain from 1e-6 up to 1e21 and with an
+    # exponent outside that. A port that lets its own language write the
+    # number spells another message. The pattern stops at the bracket.
+    { id: 'config/optmergebad#number'
+      in: { ref: 'r', shape: { m: { '$MERGE': 1.5 } } }
+      err: true, match: { err: { code: 'plugin_shape_invalid', message: '/^plugin\\/plugin_shape_invalid: invalid \\$MERGE directive at m: 1\\.5 \\[/' } } }
+    { in: { ref: 'r', shape: { m: { '$MERGE': 0.30000000000000004 } } }
+      err: true, match: { err: { code: 'plugin_shape_invalid', message: '/^plugin\\/plugin_shape_invalid: invalid \\$MERGE directive at m: 0\\.30000000000000004 \\[/' } } }
+    { id: 'config/optmergebad#number-whole'
+      in: { ref: 'r', shape: { m: { '$MERGE': 9.007199254740992e15 } } }
+      err: true, match: { err: { code: 'plugin_shape_invalid', message: '/^plugin\\/plugin_shape_invalid: invalid \\$MERGE directive at m: 9007199254740992 \\[/' } } }
+    { in: { ref: 'r', shape: { m: { '$MERGE': 9.223372036854775808e18 } } }
+      err: true, match: { err: { code: 'plugin_shape_invalid', message: '/^plugin\\/plugin_shape_invalid: invalid \\$MERGE directive at m: 9223372036854776000 \\[/' } } }
+    { in: { ref: 'r', shape: { m: { '$MERGE': -9.223372036854775808e18 } } }
+      err: true, match: { err: { code: 'plugin_shape_invalid', message: '/^plugin\\/plugin_shape_invalid: invalid \\$MERGE directive at m: -9223372036854776000 \\[/' } } }
+    { in: { ref: 'r', shape: { m: { '$MERGE': 1e20 } } }
+      err: true, match: { err: { code: 'plugin_shape_invalid', message: '/^plugin\\/plugin_shape_invalid: invalid \\$MERGE directive at m: 100000000000000000000 \\[/' } } }
+    { id: 'config/optmergebad#number-exponent'
+      in: { ref: 'r', shape: { m: { '$MERGE': 1e21 } } }
+      err: true, match: { err: { code: 'plugin_shape_invalid', message: '/^plugin\\/plugin_shape_invalid: invalid \\$MERGE directive at m: 1e\\+21 \\[/' } } }
+    { in: { ref: 'r', shape: { m: { '$MERGE': 1.0e300 } } }
+      err: true, match: { err: { code: 'plugin_shape_invalid', message: '/^plugin\\/plugin_shape_invalid: invalid \\$MERGE directive at m: 1e\\+300 \\[/' } } }
+    { in: { ref: 'r', shape: { m: { '$MERGE': 1.7976931348623157e308 } } }
+      err: true, match: { err: { code: 'plugin_shape_invalid', message: '/^plugin\\/plugin_shape_invalid: invalid \\$MERGE directive at m: 1\\.7976931348623157e\\+308 \\[/' } } }
+    { id: 'config/optmergebad#number-small'
+      in: { ref: 'r', shape: { m: { '$MERGE': 1e-6 } } }
+      err: true, match: { err: { code: 'plugin_shape_invalid', message: '/^plugin\\/plugin_shape_invalid: invalid \\$MERGE directive at m: 0\\.000001 \\[/' } } }
+    { in: { ref: 'r', shape: { m: { '$MERGE': 1e-7 } } }
+      err: true, match: { err: { code: 'plugin_shape_invalid', message: '/^plugin\\/plugin_shape_invalid: invalid \\$MERGE directive at m: 1e-7 \\[/' } } }
+    { in: { ref: 'r', shape: { m: { '$MERGE': 5e-324 } } }
+      err: true, match: { err: { code: 'plugin_shape_invalid', message: '/^plugin\\/plugin_shape_invalid: invalid \\$MERGE directive at m: 5e-324 \\[/' } } }
+    # A NUMBER CAN LIE HALF WAY between the nearest texts of the fewest
+    # digits. The canonical takes the one that ends in an even digit, and a
+    # language's own shortest text may take the other.
+    { id: 'config/optmergebad#number-tie'
+      in: { ref: 'r', shape: { m: { '$MERGE': 1000000000000000.2 } } }
+      err: true, match: { err: { code: 'plugin_shape_invalid', message: '/^plugin\\/plugin_shape_invalid: invalid \\$MERGE directive at m: 1000000000000000\\.2 \\[/' } } }
+    { in: { ref: 'r', shape: { m: { '$MERGE': -1698647315214360.8 } } }
+      err: true, match: { err: { code: 'plugin_shape_invalid', message: '/^plugin\\/plugin_shape_invalid: invalid \\$MERGE directive at m: -1698647315214360\\.8 \\[/' } } }
+    { in: { ref: 'r', shape: { m: { '$MERGE': 190279054667019.12 } } }
+      err: true, match: { err: { code: 'plugin_shape_invalid', message: '/^plugin\\/plugin_shape_invalid: invalid \\$MERGE directive at m: 190279054667019\\.12 \\[/' } } }
   ]
 }
 

@@ -18,7 +18,7 @@ class Catalog {
         val name = Types.get(definition, "name")
         if (definition !is Map<*, *> || !Refs.checkName(name)) {
             val shown = if (definition is Map<*, *>) name else definition
-            Types.fail("plugin_definition_name", "invalid definition name: $shown")
+            Types.fail("plugin_definition_name", "invalid definition name: ${Json.joined(shown)}")
         }
         // Validate the shape HERE. Deferring it to resolution time means a
         // malformed shape surfaces at a different moment in every host that

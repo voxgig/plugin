@@ -38,7 +38,7 @@
     '~2.1'   >= 2.1.0 and < 2.2.0"
   [range]
   (when-not (and (string? range) (seq range))
-    (t/fail "plugin_bad_range" (str "invalid range: " range) {"range" range}))
+    (t/fail "plugin_bad_range" (str "invalid range: " (t/joined range)) {"range" range}))
   (let [tilde (.startsWith ^String range "~")
         body (if tilde (subs range 1) range)
         m (re-matches version-re body)]
@@ -52,7 +52,7 @@
 
 (defn parse-version [version]
   (when-not (string? version)
-    (t/fail "plugin_bad_range" (str "invalid version: " version) {"version" version}))
+    (t/fail "plugin_bad_range" (str "invalid version: " (t/joined version)) {"version" version}))
   (let [m (re-matches version-re version)]
     (when (nil? m)
       (t/fail "plugin_bad_range" (str "invalid version: " version) {"version" version}))

@@ -21,7 +21,7 @@ module VoxgigPlugin
       unless definition.is_a?(Hash) && VoxgigPlugin.check_name(definition['name'])
         name = definition.is_a?(Hash) ? definition['name'] : definition
         VoxgigPlugin.fail_with('plugin_definition_name',
-                               "invalid definition name: #{name}")
+                               "invalid definition name: #{VoxgigPlugin.joined(name)}")
       end
       # Validate the shape HERE. Deferring it to resolution time means a
       # malformed shape surfaces at a different moment in every host that

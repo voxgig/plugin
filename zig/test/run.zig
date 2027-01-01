@@ -475,6 +475,116 @@ fn priorities(tally: *corpus.Tally) void {
     }
 }
 
+// --- a number, as it is written -----------------------------------------
+
+fn numRefused(directive: *v.Value) []const u8 {
+    const m = v.vmap();
+    v.set(m, "$MERGE", directive);
+    const shape = v.vmap();
+    v.set(shape, "m", m);
+    const input = v.vmap();
+    v.set(input, "ref", v.vstr("r"));
+    v.set(input, "shape", shape);
+    _ = cfg.resolveoptions(input) catch return t.take().message;
+    return "no error";
+}
+
+fn numWritten(tally: *corpus.Tally, given: *v.Value, want: []const u8) void {
+    const got = v.json(given);
+    if (!std.mem.eql(u8, want, got)) {
+        tally.failures += 1;
+        say("number: {s} is written as {s}\n", .{ want, got });
+    }
+    const details = v.vmap();
+    v.set(details, "match", given);
+    const detail = t.formatError("x", "t", details);
+    if (!std.mem.eql(u8, v.print("plugin/x: t [match={s}]", .{want}), detail)) {
+        tally.failures += 1;
+        say("number: {s} in a detail: {s}\n", .{ want, detail });
+    }
+    const message = numRefused(given);
+    const head = v.print("plugin/plugin_shape_invalid: invalid $MERGE directive at m: {s} [", .{want});
+    if (!std.mem.startsWith(u8, message, head)) {
+        tally.failures += 1;
+        say("number: {s} in a message: {s}\n", .{ want, message });
+    }
+}
+
+fn numCheck(tally: *corpus.Tally, given: f64, want: []const u8) void {
+    numWritten(tally, v.vnum(given), want);
+    const deep = v.vmap();
+    v.set(deep, "deep", v.vnum(given));
+    const message = numRefused(deep);
+    const head = v.print("plugin/plugin_shape_invalid: invalid $MERGE deep at m: {s} [", .{want});
+    if (!std.mem.eql(u8, "no error", message) and !std.mem.startsWith(u8, message, head)) {
+        tally.failures += 1;
+        say("number: {s} as a depth: {s}\n", .{ want, message });
+    }
+}
+
+const NumCase = struct { n: f64, want: []const u8 };
+
+/// A number is written as `JSON.stringify` writes it. The corpus cannot
+/// state NaN, an infinity or negative zero, so they are tried here.
+fn numbers(tally: *corpus.Tally) void {
+    const nan = std.math.nan(f64);
+    const inf = std.math.inf(f64);
+    const minus: f64 = @bitCast(@as(u64, 1) << 63);
+    const tiny: f64 = @bitCast(@as(u64, 1));
+
+    const cases = [_]NumCase{
+        .{ .n = nan, .want = "null" },
+        .{ .n = inf, .want = "null" },
+        .{ .n = 0, .want = "0" },
+        .{ .n = minus, .want = "0" },
+        .{ .n = 9007199254740992.0, .want = "9007199254740992" },
+        .{ .n = 9007199254740994.0, .want = "9007199254740994" },
+        .{ .n = 9223372036854775808.0, .want = "9223372036854776000" },
+        .{ .n = 18446744073709551616.0, .want = "18446744073709552000" },
+        .{ .n = 1e21, .want = "1e+21" },
+        .{ .n = 1e-7, .want = "1e-7" },
+        .{ .n = tiny, .want = "5e-324" },
+        .{ .n = 1.7976931348623157e308, .want = "1.7976931348623157e+308" },
+        .{ .n = 1e20, .want = "100000000000000000000" },
+        .{ .n = 1e300, .want = "1e+300" },
+        .{ .n = 1e-6, .want = "0.000001" },
+        .{ .n = 0.30000000000000004, .want = "0.30000000000000004" },
+        .{ .n = 1.5, .want = "1.5" },
+        .{ .n = 100, .want = "100" },
+        .{ .n = 123456789012345680000.0, .want = "123456789012345680000" },
+        .{ .n = 1e16, .want = "10000000000000000" },
+        .{ .n = 999999999999999900000.0, .want = "999999999999999900000" },
+        .{ .n = 1e22, .want = "1e+22" },
+        .{ .n = 1e23, .want = "1e+23" },
+        .{ .n = 1.5e-10, .want = "1.5e-10" },
+        .{ .n = 4.35, .want = "4.35" },
+        .{ .n = 0.000001234, .want = "0.000001234" },
+        .{ .n = 1.2345e-7, .want = "1.2345e-7" },
+        .{ .n = 3 * tiny, .want = "1.5e-323" },
+        .{ .n = 2.2250738585072014e-308, .want = "2.2250738585072014e-308" },
+        .{ .n = 0.1, .want = "0.1" },
+        .{ .n = 1.0 / 3.0, .want = "0.3333333333333333" },
+        .{ .n = 5e-7, .want = "5e-7" },
+        .{ .n = 12345.678, .want = "12345.678" },
+    };
+    for (cases) |case| {
+        const bare = std.mem.eql(u8, "null", case.want) or std.mem.eql(u8, "0", case.want);
+        numCheck(tally, case.n, case.want);
+        numCheck(tally, -case.n, if (bare) case.want else v.print("-{s}", .{case.want}));
+    }
+
+    const inside = v.vlist();
+    for ([_]f64{ 1e300, -1e300, 2, 0.5, minus, nan }) |n| v.push(inside, v.vnum(n));
+    const deeper = v.vlist();
+    v.push(deeper, v.vnum(inf));
+    v.push(deeper, v.vnum(9007199254740992.0));
+    const held = v.vmap();
+    v.set(held, "b", v.vnum(minus));
+    v.set(held, "a", deeper);
+    v.push(inside, held);
+    numWritten(tally, inside, "[1e+300,-1e+300,2,0.5,0,null,{\"a\":[null,9007199254740992],\"b\":0}]");
+}
+
 fn run() void {
     var tally = corpus.Tally{};
 
@@ -492,6 +602,7 @@ fn run() void {
     coverage(&tally);
     nanBands(&tally);
     priorities(&tally);
+    numbers(&tally);
 
     if (tally.entries == 0) {
         say("zig: no corpus entries ran\n", .{});

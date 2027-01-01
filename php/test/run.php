@@ -15,6 +15,10 @@ declare(strict_types=1);
 
 namespace Voxgig\Plugin\Test;
 
+use Voxgig\Plugin\Bag;
+use Voxgig\Plugin\PluginError;
+use Voxgig\Plugin\Util;
+
 use function Voxgig\Plugin\apply_env;
 use function Voxgig\Plugin\canon_ref;
 use function Voxgig\Plugin\check_name;
@@ -411,6 +415,89 @@ foreach ([
     }
     if ($want !== $got) {
         $FAILURES[] = 'priority: ' . $name . ': got ' . $got . ', want ' . $want;
+    }
+}
+
+// A number is written as JSON.stringify writes it. The corpus cannot state
+// NaN, an infinity or negative zero, and a whole number past 2^53 is PHP's
+// own, so they are tried here.
+$refused = static function (array $shape): string {
+    try {
+        resolve_options(['ref' => 'r', 'shape' => $shape]);
+        return 'no error';
+    } catch (PluginError $e) {
+        return $e->getMessage();
+    } catch (\Throwable $e) {
+        return 'raised ' . get_class($e) . ': ' . $e->getMessage();
+    }
+};
+
+$tiny = 5e-324;
+$written = [
+    [NAN, 'null'], [INF, 'null'], [-INF, 'null'], [0.0, '0'], [-0.0, '0'], [0, '0'],
+    [9007199254740992.0, '9007199254740992'], [9007199254740994.0, '9007199254740994'],
+    [9223372036854775808.0, '9223372036854776000'], [18446744073709551616.0, '18446744073709552000'],
+    [1e21, '1e+21'], [1e-7, '1e-7'], [$tiny, '5e-324'],
+    [PHP_FLOAT_MAX, '1.7976931348623157e+308'],
+    [1e20, '100000000000000000000'], [1e300, '1e+300'], [1e-6, '0.000001'],
+    [0.30000000000000004, '0.30000000000000004'], [1.5, '1.5'], [100.0, '100'], [100, '100'],
+    [123456789012345680000.0, '123456789012345680000'], [1e16, '10000000000000000'],
+    [999999999999999900000.0, '999999999999999900000'], [1e22, '1e+22'], [1e23, '1e+23'],
+    [1.5e-10, '1.5e-10'], [4.35, '4.35'], [0.000001234, '0.000001234'], [1.2345e-7, '1.2345e-7'],
+    [3 * $tiny, '1.5e-323'], [2.2250738585072014e-308, '2.2250738585072014e-308'],
+    [0.1, '0.1'], [1.0 / 3.0, '0.3333333333333333'], [5e-7, '5e-7'], [12345.678, '12345.678'],
+    // Whole numbers of PHP's own.
+    [9007199254740993, '9007199254740992'], [9007199254740995, '9007199254740996'],
+    [1152921504606846977, '1152921504606847000'], [PHP_INT_MAX, '9223372036854776000'],
+];
+$written[] = [PHP_INT_MIN, '-9223372036854776000'];
+foreach ($written as [$value, $text]) {
+    $signed = 'null' === $text || '0' === $text || '-' === $text[0] ? $text : '-' . $text;
+    // The least whole number has no negative that is whole.
+    $pairs = PHP_INT_MIN === $value ? [[$value, $text]] : [[$value, $text], [-$value, $signed]];
+    foreach ($pairs as [$given, $want]) {
+        $got = Util::json($given);
+        if ($want !== $got) {
+            $FAILURES[] = 'number: ' . $want . ' is written as ' . $got;
+        }
+        $detail = (new PluginError('x', 't', ['match' => $given]))->getMessage();
+        if ('plugin/x: t [match=' . $want . ']' !== $detail) {
+            $FAILURES[] = 'number: ' . $want . ' in a detail: ' . $detail;
+        }
+        $message = $refused(['m' => ['$MERGE' => $given]]);
+        if (!str_starts_with($message, 'plugin/plugin_shape_invalid: invalid $MERGE directive at m: ' . $want . ' [')) {
+            $FAILURES[] = 'number: ' . $want . ' in a message: ' . $message;
+        }
+        $message = $refused(['m' => ['$MERGE' => ['deep' => $given]]]);
+        if ('no error' !== $message
+            && !str_starts_with($message, 'plugin/plugin_shape_invalid: invalid $MERGE deep at m: ' . $want . ' [')) {
+            $FAILURES[] = 'number: ' . $want . ' as a depth: ' . $message;
+        }
+    }
+}
+
+// Numbers inside a value are written, and what is no number is written as
+// it was: a value json_encode refuses is `""`.
+$deep = 1.5;
+for ($i = 0; $i < 600; $i++) {
+    $deep = [$deep];
+}
+$held = [];
+$held['again'] = &$held;
+$inside = [
+    [[1e300, -1e300, 2.0, 0.5, -0.0, NAN, ['b' => -0.0, 'a' => [INF, 9007199254740993]]],
+     '[1e+300,-1e+300,2,0.5,0,null,{"b":0,"a":[null,9007199254740992]}]'],
+    [[], '[]'], [['a' => ['b' => []]], '{"a":{"b":[]}}'],
+    [['<a&b>/', null, true, 'é'], '["<a&b>/",null,true,"\\u00e9"]'],
+    [[2 => 'x', 'k' => 'y'], '{"2":"x","k":"y"}'],
+    [new Bag(['x' => 'y']), '{"x":"y"}'], [new Bag([]), '[]'],
+    ["\xff", '""'], [['a' => "\xff"], '""'],
+    [$deep, '""'], [$held, '""'],
+];
+foreach ($inside as [$value, $want]) {
+    $got = Util::json($value);
+    if ($want !== $got) {
+        $FAILURES[] = 'number: ' . $want . ' is written as ' . $got;
     }
 }
 

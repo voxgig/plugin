@@ -78,17 +78,21 @@
             kept (if up (.add head java.math.BigInteger/ONE) head)]
         (Math/scalb (.doubleValue kept) (int (- extra shift)))))))
 
+(defn- as-double
+  "One of clojure's numbers, as the double nearest it."
+  ^double [v]
+  (if (ratio? v)
+    (let [p (numerator v)
+          near (double (nearest-double (.abs (biginteger p)) (biginteger (denominator v))))]
+      (if (neg? p) (- near) near))
+    (double v)))
+
 (defn band-of
   "Any number, as the double the canonical takes it for: `true` and
   `\"2\"` are not bands, and clojure's `number?` excludes both. NaN is no
   band: it has no place in a sort."
   [v]
-  (let [n (cond
-            (ratio? v) (let [p (numerator v)
-                             near (nearest-double (.abs (biginteger p)) (biginteger (denominator v)))]
-                         (if (neg? p) (- near) near))
-            (number? v) (double v)
-            :else 0.0)]
+  (let [n (if (number? v) (as-double v) 0.0)]
     (if (Double/isNaN n) 0.0 n)))
 
 (defn stable-sort-by
@@ -144,34 +148,61 @@
           (.append b c))))
     (str b)))
 
-;; The first double past every long.
-(def ^:private long-edge 9.223372036854775808E18)
+;; The fewest digits that read back as the double. The doubles below a
+;; power of two lie closer than those above it, so the text one step the
+;; other way may read back where the nearest does not.
+(defn- shortest [^double mag]
+  (let [exact (java.math.BigDecimal. mag)]
+    (loop [places 1]
+      (let [near (.round exact (java.math.MathContext. (int places) java.math.RoundingMode/HALF_EVEN))
+            other (if (neg? (.compareTo near exact))
+                    (.add near (.ulp near))
+                    (.subtract near (.ulp near)))]
+        (cond
+          (or (== mag (.doubleValue near)) (<= 17 places)) near
+          (== mag (.doubleValue other)) other
+          :else (recur (inc places)))))))
 
 (defn- number-text
-  "A double as the canonical writes it where Java's way differs: none for
-  an infinite one, and a whole one past a long in full below 1e21 and
-  with an exponent from there."
+  "A double as `JSON.stringify` writes it: the fewest digits that read
+  back, plain from 1e-6 up to 1e21 and with an exponent outside that. NaN
+  and the infinities are null. `Double/toString` has a layout of its own,
+  and writes the smallest double as 4.9E-324."
   [^double d]
   (cond
-    (or (Double/isInfinite d) (Double/isNaN d)) "null"
-    (not (== d (Math/floor d))) (str d)
-    (and (<= (- long-edge) d) (< d long-edge)) (str (long d))
-    (< (Math/abs d) 1e21) (str (.toBigInteger (java.math.BigDecimal. (str d))))
-    :else (let [[mantissa exponent] (clojure.string/split (str d) #"E")]
-            (str (clojure.string/replace mantissa #"\.0$" "") "e+" exponent))))
+    (or (Double/isNaN d) (Double/isInfinite d)) "null"
+    (zero? d) "0"
+    :else
+    (let [^java.math.BigDecimal found (shortest (Math/abs d))
+          near (.stripTrailingZeros found)
+          digits (str (.unscaledValue near))
+          size (count digits)
+          point (- size (.scale near))
+          sign (if (neg? d) "-" "")]
+      (cond
+        (<= size point 21)
+        (str sign digits (clojure.string/join (repeat (- point size) "0")))
+
+        (< 0 point 22)
+        (str sign (subs digits 0 point) "." (subs digits point))
+
+        (< -6 point 1)
+        (str sign "0." (clojure.string/join (repeat (- point) "0")) digits)
+
+        :else
+        (str sign (subs digits 0 1) (if (< 1 size) (str "." (subs digits 1)) "")
+             (if (< point 1) "e-" "e+") (Math/abs (long (dec point))))))))
 
 (defn encode
-  "COMPACT JSON. A number that is a whole double renders without its
-  fraction, so `1.0` and `1` spell the same - the corpus writes both and a
-  message quoting one must not depend on which."
+  "COMPACT JSON. A number is written as `JSON.stringify` writes it, and
+  one of clojure's own numbers as the double nearest it."
   [v]
   (cond
     (nil? v) "null"
     (true? v) "true"
     (false? v) "false"
     (string? v) (str "\"" (escape v) "\"")
-    (integer? v) (str v)
-    (number? v) (number-text (double v))
+    (number? v) (number-text (as-double v))
     (map? v) (str "{" (clojure.string/join
                        ","
                        (map #(str "\"" (escape (str %)) "\":" (encode (clojure.core/get v %)))
@@ -179,6 +210,19 @@
                   "}")
     (sequential? v) (str "[" (clojure.string/join "," (map encode v)) "]")
     :else "\"(opaque)\""))
+
+(defn joined
+  "A value where text was wanted, as the canonical's `+` joins it into a
+  message: a number as JavaScript's `String` writes it, which names NaN
+  and an infinity, and any other value as clojure writes it."
+  [v]
+  (if-not (number? v)
+    (str v)
+    (let [d (as-double v)]
+      (cond
+        (Double/isNaN d) "NaN"
+        (Double/isInfinite d) (if (pos? d) "Infinity" "-Infinity")
+        :else (number-text d)))))
 
 ;; --- errors --------------------------------------------------------
 

@@ -84,11 +84,13 @@ namespace Voxgig.Plugin
         /// </summary>
         public static double BandOf(object value)
         {
-            var band = NumberOf(value);
+            var band = NumberOf(value) ?? 0;
             return double.IsNaN(band) ? 0 : band;
         }
 
-        private static double NumberOf(object value)
+        /// The double one of C#'s number types stands for, and null for
+        /// what is no number.
+        internal static double? NumberOf(object value)
         {
             switch (value)
             {
@@ -107,7 +109,7 @@ namespace Voxgig.Plugin
                 case long _:
                     return Convert.ToDouble(value, CultureInfo.InvariantCulture);
                 default:
-                    return 0;
+                    return null;
             }
         }
 
@@ -383,15 +385,52 @@ namespace Voxgig.Plugin
             return err is PluginException pe ? pe.Code : "";
         }
 
-        /// Invariant formatting, so a number in a message never depends on
-        /// the machine's locale.
+        /// A number as JSON.stringify writes it: the fewest digits that
+        /// read back, plain from 1e-6 up to 1e21 and with an exponent
+        /// outside that. NaN and the infinities are null. Invariant, so a
+        /// number in a message never depends on the machine's locale.
         public static string NumText(double n)
         {
-            if (n == Math.Floor(n) && !double.IsInfinity(n) && Math.Abs(n) < 1e15)
+            if (double.IsNaN(n) || double.IsInfinity(n))
             {
-                return ((long)n).ToString(CultureInfo.InvariantCulture);
+                return "null";
             }
-            return n.ToString("R", CultureInfo.InvariantCulture);
+            if (0 == n)
+            {
+                return "0";
+            }
+
+            // "R" has those digits, laid out as 1E-07 and 1E+21.
+            var text = Math.Abs(n).ToString("R", CultureInfo.InvariantCulture);
+            var mark = text.IndexOf('E');
+            var mantissa = 0 > mark ? text : text.Substring(0, mark);
+            var exp = 0 > mark
+                ? 0
+                : int.Parse(text.Substring(mark + 1), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture);
+            var dot = mantissa.IndexOf('.');
+            var wholelen = 0 > dot ? mantissa.Length : dot;
+            var all = mantissa.Replace(".", "");
+            var digits = all.TrimStart('0');
+            var point = wholelen + exp - (all.Length - digits.Length);
+            digits = digits.TrimEnd('0');
+            var count = digits.Length;
+            var sign = n < 0 ? "-" : "";
+
+            if (count <= point && point <= 21)
+            {
+                return sign + digits + new string('0', point - count);
+            }
+            if (0 < point && point <= 21)
+            {
+                return sign + digits.Substring(0, point) + "." + digits.Substring(point);
+            }
+            if (-6 < point && point <= 0)
+            {
+                return sign + "0." + new string('0', -point) + digits;
+            }
+            var head = digits.Substring(0, 1) + (1 < count ? "." + digits.Substring(1) : "");
+            return sign + head + (point < 1 ? "e-" : "e+")
+                + Math.Abs(point - 1).ToString(CultureInfo.InvariantCulture);
         }
     }
 

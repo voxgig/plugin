@@ -301,6 +301,64 @@ def priorities (tally : IO.Ref Tally) : IO Unit := do
       tally.modify (fun t => { t with failures := t.failures + 1 })
       IO.println ("priority: " ++ name ++ ": got " ++ got ++ ", want " ++ want)
 
+/-- The message `resolveOptions` refuses a shape with, or `no error`. -/
+def numRefused (directive : Value) : IO String := do
+  let shape := Value.vmap.set "m" (Value.vmap.set "$MERGE" directive)
+  let outcome ← (resolveOptions ((Value.vmap.set "ref" (.str "r")).set "shape" shape)).run
+  return match outcome with
+    | .ok _ => "no error"
+    | .error e => e.message
+
+def numWritten (tally : IO.Ref Tally) (given : Value) (want : String) : IO Unit := do
+  let miss (why : String) : IO Unit := do
+    tally.modify (fun t => { t with failures := t.failures + 1 })
+    IO.println ("number: " ++ want ++ why)
+  let got := Value.json given
+  if got != want then miss (" is written as " ++ got)
+  let detail := formatError "x" "t" (details1 "match" given)
+  if detail != "plugin/x: t [match=" ++ want ++ "]" then miss (" in a detail: " ++ detail)
+  let message ← numRefused given
+  if !message.startsWith ("plugin/plugin_shape_invalid: invalid $MERGE directive at m: " ++ want ++ " [") then
+    miss (" in a message: " ++ message)
+
+def numCheck (tally : IO.Ref Tally) (given : Float) (want : String) : IO Unit := do
+  numWritten tally (.num given) want
+  let message ← numRefused (Value.vmap.set "deep" (.num given))
+  if message != "no error"
+      && !message.startsWith ("plugin/plugin_shape_invalid: invalid $MERGE deep at m: " ++ want ++ " [") then
+    tally.modify (fun t => { t with failures := t.failures + 1 })
+    IO.println ("number: " ++ want ++ " as a depth: " ++ message)
+
+/-- A number is written as `JSON.stringify` writes it. The corpus cannot
+state NaN, an infinity or negative zero, so they are tried here. -/
+def numbers (tally : IO.Ref Tally) : IO Unit := do
+  let nan : Float := 0.0 / 0.0
+  let inf : Float := 1.0 / 0.0
+  let tiny : Float := 5e-324
+  let cases : List (Float × String) := [
+    (nan, "null"), (inf, "null"), (0.0, "0"), (-0.0, "0"),
+    (9007199254740992.0, "9007199254740992"), (9007199254740994.0, "9007199254740994"),
+    (9223372036854775808.0, "9223372036854776000"),
+    (18446744073709551616.0, "18446744073709552000"),
+    (1e21, "1e+21"), (1e-7, "1e-7"), (tiny, "5e-324"),
+    (1.7976931348623157e308, "1.7976931348623157e+308"),
+    (1e20, "100000000000000000000"), (1e300, "1e+300"), (1e-6, "0.000001"),
+    (0.30000000000000004, "0.30000000000000004"), (1.5, "1.5"), (100.0, "100"),
+    (123456789012345680000.0, "123456789012345680000"), (1e16, "10000000000000000"),
+    (999999999999999900000.0, "999999999999999900000"), (1e22, "1e+22"), (1e23, "1e+23"),
+    (1.5e-10, "1.5e-10"), (4.35, "4.35"), (0.000001234, "0.000001234"),
+    (1.2345e-7, "1.2345e-7"), (3.0 * tiny, "1.5e-323"),
+    (2.2250738585072014e-308, "2.2250738585072014e-308"), (0.1, "0.1"),
+    (1.0 / 3.0, "0.3333333333333333"), (5e-7, "5e-7"), (12345.678, "12345.678")]
+  for (value, text) in cases do
+    numCheck tally value text
+    numCheck tally (-value) (if text == "null" || text == "0" then text else "-" ++ text)
+
+  let held := (Value.vmap.set "b" (.num (-0.0))).set "a" (.list [.num inf, .num 9007199254740992.0])
+  numWritten tally
+    (.list [.num 1e300, .num (-1e300), .num 2.0, .num 0.5, .num (-0.0), .num nan, held])
+    "[1e+300,-1e+300,2,0.5,0,null,{\"a\":[null,9007199254740992],\"b\":0}]"
+
 def main : IO Unit := do
   let cor ← loadCorpus
   let tally ← IO.mkRef ({} : Tally)
@@ -320,6 +378,7 @@ def main : IO Unit := do
   coverage cor tally
   nanBands tally
   priorities tally
+  numbers tally
 
   let t ← tally.get
   if t.entries == 0 then

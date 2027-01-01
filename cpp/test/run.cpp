@@ -531,6 +531,113 @@ static void priorities(Tally& t) {
   }
 }
 
+/* --- a number in a message ------------------------------------------- */
+
+/* The corpus cannot state NaN, an infinity or negative zero. Each of
+ * these is tried with its sign turned too. */
+static const std::vector<Number> SHOWN = {
+  { NAN, "null" },
+  { INFINITY, "null" },
+  { 0, "0" },
+  { 9007199254740992.0, "9007199254740992" },
+  { 9007199254740994.0, "9007199254740994" },
+  { 9223372036854775808.0, "9223372036854776000" },
+  { 18446744073709551616.0, "18446744073709552000" },
+  { 1e21, "1e+21" },
+  { 1e-7, "1e-7" },
+  { 5e-324, "5e-324" },
+  { 1.7976931348623157e308, "1.7976931348623157e+308" },
+  { 1e20, "100000000000000000000" },
+  { 1e300, "1e+300" },
+  { 1e-6, "0.000001" },
+  { 0.30000000000000004, "0.30000000000000004" },
+  { 1.5, "1.5" },
+  { 100, "100" },
+  { 123456789012345680000.0, "123456789012345680000" },
+  { 1e16, "10000000000000000" },
+  { 999999999999999900000.0, "999999999999999900000" },
+  { 1e22, "1e+22" },
+  { 1e23, "1e+23" },
+  { 1.5e-10, "1.5e-10" },
+  { 4.35, "4.35" },
+  { 0.000001234, "0.000001234" },
+  { 1.2345e-7, "1.2345e-7" },
+  { 1.5e-323, "1.5e-323" },
+  { 2.2250738585072014e-308, "2.2250738585072014e-308" },
+  { 0.1, "0.1" },
+  { 1.0 / 3.0, "0.3333333333333333" },
+  { 5e-7, "5e-7" },
+  { 12345.678, "12345.678" },
+};
+
+/* The message resolveoptions refuses a $MERGE directive with. */
+static std::string unmerged(const V& directive) {
+  V merge = vmap(), shape = vmap(), input = vmap();
+  set(merge, "$MERGE", directive);
+  set(shape, "m", merge);
+  set(input, "ref", vstr("r"));
+  set(input, "shape", shape);
+  try {
+    resolveoptions(input);
+    return "no error";
+  }
+  catch (const PluginError& raised) {
+    return raised.message;
+  }
+  catch (const std::exception& other) {
+    return std::string("raised ") + other.what();
+  }
+}
+
+static void shown(Tally& t, const V& given, const std::string& want) {
+  std::string got = json(given);
+  if (want != got) {
+    t.failures++;
+    std::cout << "number: " << want << " is written as " << got << "\n";
+  }
+  got = formaterror("x", "t", details1("match", given));
+  if ("plugin/x: t [match=" + want + "]" != got) {
+    t.failures++;
+    std::cout << "number: " << want << " in a detail: " << got << "\n";
+  }
+  got = unmerged(given);
+  if (0 != got.rfind("plugin/plugin_shape_invalid: invalid $MERGE directive at m: " + want + " [", 0)) {
+    t.failures++;
+    std::cout << "number: " << want << " in a message: " << got << "\n";
+  }
+}
+
+static void shownnumber(Tally& t, double given, const std::string& want) {
+  V deep = vmap();
+  shown(t, vnum(given), want);
+  set(deep, "deep", vnum(given));
+  std::string got = unmerged(deep);
+  if ("no error" != got &&
+      0 != got.rfind("plugin/plugin_shape_invalid: invalid $MERGE deep at m: " + want + " [", 0)) {
+    t.failures++;
+    std::cout << "number: " << want << " as a depth: " << got << "\n";
+  }
+}
+
+static void shownnumbers(Tally& t) {
+  for (const Number& one : SHOWN) {
+    bool bare = "null" == one.second || "0" == one.second;
+    shownnumber(t, one.first, one.second);
+    shownnumber(t, -one.first, bare ? one.second : "-" + one.second);
+  }
+
+  V inside = vlist(), held = vmap(), deeper = vlist();
+  for (double part : { 1e300, -1e300, 2.0, 0.5, -0.0, static_cast<double>(NAN) }) {
+    push(inside, vnum(part));
+  }
+  push(deeper, vnum(INFINITY));
+  push(deeper, vnum(9007199254740992.0));
+  set(held, "b", vnum(-0.0));
+  set(held, "a", deeper);
+  push(inside, held);
+  shown(t, inside, "[1e+300,-1e+300,2,0.5,0,null,{\"a\":[null,9007199254740992],\"b\":0}]");
+}
+
 int main() {
   Tally t;
 
@@ -555,6 +662,7 @@ int main() {
   numbers(t);
   nanbands(t);
   priorities(t);
+  shownnumbers(t);
 
   if (0 == t.entries) {
     std::cout << "cpp: no corpus entries ran\n";

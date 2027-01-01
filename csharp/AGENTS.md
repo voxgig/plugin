@@ -32,6 +32,12 @@ document from them and an `int` band read as 0 orders wrongly without a
 word. NaN is the one number it reads as 0: it has no place in a sort, and
 `Array.Sort` can throw on a long list that holds one.
 
+**`double.ToString` is not how a number is written.** It gives `1E+21`
+and `1E-07` where `JSON.stringify` gives `1e+21` and `1e-7`, and a comma
+for the point in half the world's cultures. `Types.NumText` lays the
+digits out as the canonical does, whatever the culture, and `Json`
+writes every number type `BandOf` takes, as the double nearest it.
+
 **`List<T>.Sort` is NOT stable.** It is an introsort. Ordering that falls
 through to a `pos` or ref tie-break goes through `Types.StableSorted`.
 

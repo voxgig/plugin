@@ -456,6 +456,101 @@ namespace Voxgig.Plugin.Test
                 + mark.ToString(CultureInfo.InvariantCulture);
         }
 
+        private static string Refused(object value)
+        {
+            try
+            {
+                Config.ResolveOptions(Pairs("ref", "r", "shape", Pairs("m", Pairs("$MERGE", value))));
+                return "no error";
+            }
+            catch (PluginException e)
+            {
+                return e.Message;
+            }
+            catch (Exception e)
+            {
+                return "raised " + e.GetType().Name + ": " + e.Message;
+            }
+        }
+
+        private static void Written(object value, string want)
+        {
+            string got;
+            try
+            {
+                got = Json.Write(value);
+            }
+            catch (Exception e)
+            {
+                got = "raised " + e.GetType().Name + ": " + e.Message;
+            }
+            if (want != got)
+            {
+                FAILURES.Add("number: " + want + " is written as " + got);
+            }
+            var message = Refused(value);
+            var head = "plugin/plugin_shape_invalid: invalid $MERGE directive at m: " + want + " [";
+            if (!message.StartsWith(head, StringComparison.Ordinal))
+            {
+                FAILURES.Add("number: " + want + " in a message: " + message);
+            }
+        }
+
+        // A number is written as JSON.stringify writes it, in every
+        // culture. The corpus cannot state NaN, an infinity or negative
+        // zero, and the reader gives none of C#'s other number types, so
+        // they are tried here.
+        private static void NumbersWritten()
+        {
+            var cases = new List<(double Value, string Text)>
+            {
+                (double.NaN, "null"), (double.PositiveInfinity, "null"), (double.NegativeInfinity, "null"),
+                (0.0, "0"), (-0.0, "0"),
+                (9007199254740992.0, "9007199254740992"), (9007199254740994.0, "9007199254740994"),
+                (9223372036854775808.0, "9223372036854776000"),
+                (18446744073709551616.0, "18446744073709552000"),
+                (1e21, "1e+21"), (1e-7, "1e-7"), (double.Epsilon, "5e-324"),
+                (double.MaxValue, "1.7976931348623157e+308"),
+                (1e20, "100000000000000000000"), (1e300, "1e+300"), (1e-6, "0.000001"),
+                (0.30000000000000004, "0.30000000000000004"), (1.5, "1.5"), (100.0, "100"),
+                (123456789012345680000.0, "123456789012345680000"), (1e16, "10000000000000000"),
+                (999999999999999900000.0, "999999999999999900000"), (1e22, "1e+22"), (1e23, "1e+23"),
+                (1.5e-10, "1.5e-10"), (4.35, "4.35"), (0.000001234, "0.000001234"), (1.2345e-7, "1.2345e-7"),
+                (3 * double.Epsilon, "1.5e-323"), (2.2250738585072014e-308, "2.2250738585072014e-308"),
+                (0.1, "0.1"), (1.0 / 3.0, "0.3333333333333333"), (5e-7, "5e-7"), (12345.678, "12345.678"),
+            };
+            foreach (var c in cases)
+            {
+                Written(c.Value, c.Text);
+                Written(-c.Value, "null" == c.Text || "0" == c.Text ? c.Text : "-" + c.Text);
+            }
+
+            var hosts = new List<(object Value, string Text)>
+            {
+                (5, "5"), (5L, "5"), ((short)5, "5"), ((sbyte)-128, "-128"), ((byte)255, "255"),
+                (5u, "5"), ((ushort)5, "5"),
+                (9007199254740993L, "9007199254740992"), (-9007199254740993L, "-9007199254740992"),
+                (9007199254740995L, "9007199254740996"), (1152921504606846977L, "1152921504606847000"),
+                (long.MaxValue, "9223372036854776000"), (long.MinValue, "-9223372036854776000"),
+                (ulong.MaxValue, "18446744073709552000"), (9007199254740993UL, "9007199254740992"),
+                (9223372036854776833UL, "9223372036854778000"),
+                (0.5f, "0.5"), (0.1f, "0.10000000149011612"), (float.PositiveInfinity, "null"),
+                (0.1m, "0.1"), (1.5m, "1.5"), (9007199254740993m, "9007199254740992"),
+                (decimal.MaxValue, "7.922816251426434e+28"), (-0.0m, "0"),
+            };
+            foreach (var c in hosts)
+            {
+                Written(c.Value, c.Text);
+            }
+
+            var last = Types.NewMap();
+            last["b"] = -0.0;
+            last["a"] = new List<object> { 9007199254740993L };
+            Written(
+                new List<object> { 1e300, -1e300, 2.0, 0.5, -0.0, double.NaN, last },
+                "[1e+300,-1e+300,2,0.5,0,null,{\"a\":[9007199254740992],\"b\":0}]");
+        }
+
         // A priority JSON cannot state, so the corpus holds none of these.
         private static void Priorities()
         {
@@ -646,6 +741,7 @@ namespace Voxgig.Plugin.Test
             NanBands();
             NearestBands();
             Priorities();
+            NumbersWritten();
 
             // ---- coverage ---------------------------------------------
             //
