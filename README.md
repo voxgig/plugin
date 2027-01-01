@@ -26,15 +26,16 @@ programmatic API over the same normalized model.
 
 **P6 complete — six of six. Every planned port exists.** The design is
 complete and agreed with its first host, the contract is complete (all
-19 corpus sections, 639 entries), and there are **twenty-three
+19 corpus sections, 639 entries), and there are **twenty-four
 implementations**: `typescript/` the canonical, plus `go/`, `python/`,
 `javascript/`, `ruby/`, `php/`, `perl/`, `rust/`, `java/`, `lua/`,
-`csharp/`, `elixir/`, `clojure/`, `dart/`, `kotlin/`, `swift/`,
-`scala/`, `c/`, `cpp/`, `ocaml/`, `haskell/`, `zig/` and `lean/`. **All
-twenty-three pass every section**, and none of them carries a runtime
-dependency: every one writes its own JSON parser and its own test
-runner, because §16 permits exactly one dependency and no port of it
-exists in those languages.
+`csharp/`, `fsharp/`, `elixir/`, `clojure/`, `dart/`, `kotlin/`,
+`swift/`, `scala/`, `c/`, `cpp/`, `ocaml/`, `haskell/`, `zig/` and
+`lean/`. **All twenty-four pass every section**, and none of them
+carries a runtime dependency: every one reads JSON with its platform's
+own library or a parser of its own, and has its own test runner,
+because §16 permits exactly one dependency and no port of it exists in
+those languages.
 
 The pair went first on purpose — go for static-only registration,
 typed extension points and explicit errors; python as the closest
@@ -75,7 +76,7 @@ testing found, not about what was there.
 | agreement with station | [reconciled](https://github.com/voxgig/station/blob/main/docs/design/station-and-plugin.md), and [sequenced](https://github.com/voxgig/station/blob/main/docs/design/station-and-plugin-plan.md) |
 | corpus | **639 entries across all 19 sections** — the contract is complete |
 | driver contract | [`DOCS.md`](./DOCS.md) §4 |
-| ports | **twenty-three, all passing every section** — `typescript/` (canonical), `go/`, `python/`, `javascript/`, `ruby/`, `php/`, `perl/`, `rust/`, `java/`, `lua/`, `csharp/`, `elixir/`, `clojure/`, `dart/`, `kotlin/`, `swift/`, `scala/`, `c/`, `cpp/`, `ocaml/`, `haskell/`, `zig/` and `lean/`. **No port work remains.** Next: P3.1's extraction (unblocked: station's Stages 2–3b merged). |
+| ports | **twenty-four, all passing every section** — `typescript/` (canonical), `go/`, `python/`, `javascript/`, `ruby/`, `php/`, `perl/`, `rust/`, `java/`, `lua/`, `csharp/`, `fsharp/`, `elixir/`, `clojure/`, `dart/`, `kotlin/`, `swift/`, `scala/`, `c/`, `cpp/`, `ocaml/`, `haskell/`, `zig/` and `lean/`. **No port work remains.** Next: P3.1's extraction (unblocked: station's Stages 2–3b merged). |
 
 What remains is **P3.1**, the extraction against station's merged
 Stages 2–3b: unblocked now that station has landed them, and the proof

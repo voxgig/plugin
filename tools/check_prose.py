@@ -80,7 +80,7 @@ EXTRA_PAGES = ()
 # is a working document addressed to whoever applies it -- an apply
 # command, a diff table, a list of what was checked. It is not a
 # reader-facing page. It predates this gate, which is why the gate had
-# never met one and called it a twenty-fourth port.
+# never met one and called it a port.
 PORT_DIRS = True
 NOT_PORTS = ("doc", "docs", "spec", "test", "tools", "node_modules")
 PORT_PAGES = ("README.md",)
@@ -115,6 +115,7 @@ REQUIRED_PORTS = (
     "csharp",
     "dart",
     "elixir",
+    "fsharp",
     "go",
     "java",
     "javascript",

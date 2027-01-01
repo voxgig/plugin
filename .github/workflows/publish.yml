@@ -26,7 +26,7 @@ name: publish
 
 on:
   # `<port>/vX.Y.Z`, PREFIXED PER PORT and matching voxgig/omni. All
-  # twenty-three ports are tagged (tag.yml); only two of them are npm
+  # twenty-four ports are tagged (tag.yml); only two of them are npm
   # packages, so each ecosystem owns its own prefix rather than fighting
   # over the tag space.
   #

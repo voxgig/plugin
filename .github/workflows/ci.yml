@@ -101,7 +101,7 @@ jobs:
         # review found in `check_probes.py`: the gate stays green
         # BECAUSE the port is missing from it.
         port: [typescript, go, python, javascript, ruby, php, perl, rust, java, lua,
-               csharp, elixir, clojure, dart, kotlin, swift, scala,
+               csharp, fsharp, elixir, clojure, dart, kotlin, swift, scala,
                c, cpp, ocaml, haskell, zig, lean]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7

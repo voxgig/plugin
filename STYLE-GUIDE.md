@@ -2,7 +2,7 @@
 
 How the Voxgig Plugin documentation is written. This guide is normative
 for the root [`README.md`](./README.md) and [`DOCS.md`](./DOCS.md) and for
-every port's `README.md` — 25 pages, the ones a reader lands on from
+every port's `README.md` — 26 pages, the ones a reader lands on from
 GitHub, npm, PyPI and the rest. It exists so that a page written next
 year sounds like a page written this year, and so that a reviewer can
 point at a rule instead of arguing taste.
@@ -54,7 +54,7 @@ produced and why it was demoted.
 `DOCS.md` is the one language-neutral guide: a tutorial, how-to recipes,
 a reference, and an explanation, in that order, with the driver contract
 between the reference and the explanation. Upstream gives each part its
-own file. This project has 23 ports and one guide, so the part is a
+own file. This project has 24 ports and one guide, so the part is a
 **numbered section** inside `DOCS.md`, and the rules attach to the
 section:
 
@@ -90,7 +90,7 @@ question somebody is actually asking.
 
 ### The canonical page owns the behaviour
 
-This project has a second axis upstream does not: 23 ports of one
+This project has a second axis upstream does not: 24 ports of one
 library. The rule that falls out of it is the documentation half of the
 rule the code already follows.
 
@@ -99,7 +99,7 @@ the root `README.md` and `DOCS.md`. A port's `README.md` documents that
 port: its spelling of the API, its build, the traps its language set, and
 any place it diverges. A port page that re-explains what `ready` does has
 taken on a copy of a fact that will go stale the day the canonical
-changes, and there are 22 other copies of it that will not be updated in
+changes, and there are 23 other copies of it that will not be updated in
 the same commit.
 
 **A divergence is stated where it happens, and pointed at the record.**
@@ -193,7 +193,7 @@ Ten habits, with the register they apply in:
    the ruby spelling, skip to…"). "We" appears only in the tutorial
    section, walking through code together. "I" appears nowhere.
 8. **Show that the code is real.** No gate executes the snippets on these
-   pages; the corpus is what is executed, by all 23 ports. So a page that
+   pages; the corpus is what is executed, by all 24 ports. So a page that
    states a behaviour names the corpus entry that pins it —
    `ref/name#trailing-newline`, `capability/match`, `order/list` — and a
    reader who doubts the sentence can open the entry. A claim with no

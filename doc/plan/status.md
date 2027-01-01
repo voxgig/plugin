@@ -16,8 +16,8 @@ a wrong status file is worse than none.**
 
 **Nothing. P6 is complete — six of six — and no port work remains on
 the plan.** `c`, `cpp`, `ocaml`, `haskell`, `zig` and `lean` all landed,
-so **twenty-three implementations pass all 639 corpus entries** and
-`make check` runs every one of them.
+and `fsharp` after them (item 6.27), so **twenty-four implementations
+pass all 639 corpus entries** and `make check` runs every one of them.
 
 **The six tier-4 ports are deliberately not one port six times**, and
 that is the finding worth carrying: §10.3's "tier-4" describes the

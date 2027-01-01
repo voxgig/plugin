@@ -6,11 +6,12 @@ below (§n) are to it.
 
 **Status: P6 COMPLETE — six of six. Every planned port exists.** All
 **19 corpus sections** exist — 639 entries — with the driver contract
-in `DOCS.md` §4, and **twenty-three implementations pass every one of
+in `DOCS.md` §4, and **twenty-four implementations pass every one of
 them**: `typescript/` (canonical), `go/`, `python/`, `javascript/`, `ruby/`, `php/`,
-`perl/`, `rust/`, `java/`, `lua/`, `csharp/`, `elixir/`, `clojure/`,
-`dart/`, `kotlin/`, `swift/`, `scala/`, `c/`, `cpp/`, `ocaml/`,
-`haskell/`, `zig/` and `lean/`, and `make check` is the whole gate. What that means for you is in
+`perl/`, `rust/`, `java/`, `lua/`, `csharp/`, `fsharp/`, `elixir/`,
+`clojure/`, `dart/`, `kotlin/`, `swift/`, `scala/`, `c/`, `cpp/`,
+`ocaml/`, `haskell/`, `zig/` and `lean/`, and `make check` is the whole
+gate. What that means for you is in
 "Where to start" at the bottom, and the live per-item state is
 [`doc/plan/status.md`](doc/plan/status.md).
 
@@ -84,7 +85,7 @@ plugin/
 │   ├── status.md                live snapshot: in flight, blocked, pick up first
 │   ├── handover.md              what a landed change decided, and what it cost
 │   └── contracts.md             the four cross-repo obligations, C1-C4
-├── VERSION                      the one version line, all 23 ports (ADR-4)
+├── VERSION                      the one version line, all 24 ports (ADR-4)
 ├── tools/
 │   ├── build-spec.js            aontu -> json
 │   ├── check-spec-shape.js      corpus sources against the spec-format shape
@@ -246,7 +247,7 @@ voxgig/struct's `AGENTS.md` carries the longer version of this note.
 
 [`STYLE-GUIDE.md`](STYLE-GUIDE.md) is normative for the reader-facing
 pages: the root `README.md` and `DOCS.md`, and every port's `README.md`
-(25 pages). Two gates enforce it and both run in CI
+(26 pages). Two gates enforce it and both run in CI
 (`.github/workflows/docs.yml`) and under `make test`:
 
 | Gate | Checks |
@@ -272,7 +273,7 @@ pattern.
 
 ## 6. Where to start
 
-**P0–P6 are done.** All twenty-three implementations pass all 19
+**P0–P6 are done.** All twenty-four implementations pass all 19
 corpus sections, and there is no port left on the plan. What remains is
 **P3.1's extraction** against station's merged Stages 2–3b, and the two
 decisions in "Blocked on a human" below.
@@ -310,8 +311,9 @@ never entered, stated only in a comment in the canonical's source.
 Design §11.1 now states the rule.
 
 Every tier-3 toolchain is reachable, but not all of them are
-preinstalled: lua, csharp, elixir, clojure, kotlin and scala come from
-`apt`, and dart and swift are pinned tarballs the CI workflow fetches.
+preinstalled: lua, csharp, fsharp, elixir, clojure, kotlin and scala
+come from `apt`, and dart and swift are pinned tarballs the CI workflow
+fetches.
 **Porting a language nobody can execute ships an implementation nobody
 has run**, which is the thing the corpus exists to prevent — install the
 toolchain, or say which are gated rather than shipping unverifiable

@@ -32,7 +32,7 @@
 # error-swallowing branch entirely. It is free to decide now, with no
 # ports written, and expensive to retrofit across twenty.
 # P4 is complete; P5 is under way. P6 the rest.
-LANGS = typescript go python javascript ruby php perl rust java lua csharp elixir clojure dart kotlin swift scala c cpp ocaml haskell zig lean
+LANGS = typescript go python javascript ruby php perl rust java lua csharp fsharp elixir clojure dart kotlin swift scala c cpp ocaml haskell zig lean
 
 .PHONY: all test build inspect clean parity probes versions check spec spec-check omni-check scan-prose
 

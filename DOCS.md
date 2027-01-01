@@ -12,7 +12,7 @@ conformance corpus as the runner is (design §15.2).
 ## Status: complete
 
 Every section is written, the driver contract (§4) included: it
-specifies what the nineteen corpus sections need, all twenty-three
+specifies what the nineteen corpus sections need, all twenty-four
 ports run it, and it is meant to be relied on. A new corpus section
 extends it in the same change; it does not rewrite it.
 
@@ -385,7 +385,7 @@ sections voxgig/station was owed early
 §3, C2), because shipping them without it would have handed station's
 ports two suites they could each implement differently — which is
 precisely the drift an early corpus exists to prevent. The other driver
-sections followed against the same contract, and all twenty-three ports
+sections followed against the same contract, and all twenty-four ports
 run the whole of it. One question it records is still open, whether a
 host should ever await a callback (§4.3, `slow`), and that is a
 question for the design rather than a gap in the contract.
@@ -719,9 +719,10 @@ which values are rejected. Each looked like a test and tested nothing.
 
 ## Per-language documentation
 
-All twenty-three ports carry a `README.md` with the exact local
+All twenty-four ports carry a `README.md` with the exact local
 spelling, the build, and the places the port diverges: the canonical
 [`typescript/`](./typescript/README.md) first, then `go/`, `python/`,
 `javascript/`, `ruby/`, `php/`, `perl/`, `rust/`, `java/`, `lua/`,
-`csharp/`, `elixir/`, `clojure/`, `dart/`, `kotlin/`, `swift/`,
-`scala/`, `c/`, `cpp/`, `ocaml/`, `haskell/`, `zig/`, and `lean/`.
+`csharp/`, `fsharp/`, `elixir/`, `clojure/`, `dart/`, `kotlin/`,
+`swift/`, `scala/`, `c/`, `cpp/`, `ocaml/`, `haskell/`, `zig/`, and
+`lean/`.

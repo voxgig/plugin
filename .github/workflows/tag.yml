@@ -1,7 +1,7 @@
 # Cuts the release tags for a full release: `<port>/v<VERSION>`, for every
 # port at once.
 #
-# WHY A TAG IS THE WHOLE RELEASE FOR TWENTY-ONE OF THE TWENTY-THREE PORTS.
+# WHY A TAG IS THE WHOLE RELEASE FOR TWENTY-TWO OF THE TWENTY-FOUR PORTS.
 # Only `typescript` and `javascript` are packages on a registry, and
 # publish.yml releases those. The rest are consumed straight from this
 # repository - `go` and `rust` and `dart` by git ref, the others by vendoring
@@ -93,8 +93,8 @@ jobs:
           # parsed out of it: this file writes irreversible tags, and a
           # regex over a Makefile is not the thing to trust with that.
           ALL='typescript go python javascript ruby php perl rust java lua
-               csharp elixir clojure dart kotlin swift scala c cpp ocaml
-               haskell zig lean'
+               csharp fsharp elixir clojure dart kotlin swift scala c cpp
+               ocaml haskell zig lean'
 
           if [ "$PORT" = all ]; then
             PORTS="$ALL"
@@ -118,7 +118,7 @@ jobs:
 
           VERSION="$(tr -d '[:space:]' < VERSION)"
           # Plain semver. Go rejects anything else outright, and the other
-          # twenty-two gain nothing from being looser than the strictest
+          # twenty-three gain nothing from being looser than the strictest
           # consumer.
           echo "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || {
             echo "::error::VERSION '$VERSION' is not X.Y.Z"
@@ -170,7 +170,7 @@ jobs:
 
       # THE PORT'S OWN SUITE IS NOT ENOUGH, so this asks for all of them.
       # A tag can be pushed at any commit, ci.yml does not run on tags, and
-      # a full release claims that twenty-three ports agree with the corpus
+      # a full release claims that twenty-four ports agree with the corpus
       # at this commit - a claim only the full matrix supports.
       #
       # TWO CONDITIONS, because either alone is a hole. Ancestry of main says
@@ -178,7 +178,7 @@ jobs:
       # itself is looked up, by SHA, and must have COMPLETED and SUCCEEDED.
       #
       # This is the same gate publish.yml applies, and it is cheaper as well
-      # as stronger than installing twenty-three toolchains here to re-run
+      # as stronger than installing twenty-four toolchains here to re-run
       # what ci.yml already ran on this exact commit.
       - name: full CI must have passed on this commit
         env:
@@ -269,7 +269,7 @@ jobs:
             exit 0
           fi
 
-          # --atomic: twenty-three tags land together or not at all. A partial
+          # --atomic: twenty-four tags land together or not at all. A partial
           # release is the worst outcome here, because the go tag among them
           # cannot be withdrawn.
           # shellcheck disable=SC2086

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Check the repository's release metadata: versions, and the tag list.
 
-ONE VERSION LINE, TWENTY-THREE PORTS. `VERSION` at the repository root is
-the single source of truth: `0.1.6` means all twenty-three ports are at
+ONE VERSION LINE, TWENTY-FOUR PORTS. `VERSION` at the repository root is
+the single source of truth: `0.1.6` means all twenty-four ports are at
 that corpus, and the release tags `<port>/v0.1.6` say so in git. Most
 ports declare no version anywhere - they are plain source trees built by
 a Makefile - so for those the TAG IS THE VERSION and there is nothing

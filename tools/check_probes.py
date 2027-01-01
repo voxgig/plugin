@@ -51,6 +51,7 @@ PORTS = {
     'java': ['java/test'],
     'lua': ['lua/test'],
     'csharp': ['csharp/test'],
+    'fsharp': ['fsharp/test'],
     'elixir': ['elixir/test'],
     'clojure': ['clojure/test'],
     'dart': ['dart/test'],

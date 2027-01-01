@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <AssemblyName>Voxgig.Plugin.FSharp</AssemblyName>
+    <RootNamespace>Voxgig.Plugin</RootNamespace>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <WarnOn>1182;3390</WarnOn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="Value.fs" />
+    <Compile Include="Json.fs" />
+    <Compile Include="Types.fs" />
+    <Compile Include="Ref.fs" />
+    <Compile Include="Version.fs" />
+    <Compile Include="Capability.fs" />
+    <Compile Include="Order.fs" />
+    <Compile Include="Point.fs" />
+    <Compile Include="Export.fs" />
+    <Compile Include="Config.fs" />
+    <Compile Include="Env.fs" />
+    <Compile Include="Resolve.fs" />
+    <Compile Include="Depend.fs" />
+    <Compile Include="Graph.fs" />
+    <Compile Include="Host.fs" />
+    <Compile Include="Plugin.fs" />
+  </ItemGroup>
+
+</Project>

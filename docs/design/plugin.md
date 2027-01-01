@@ -1584,7 +1584,7 @@ JSON corpus cannot import a Python module in Go. The split is station's
 | tier | languages | dynamic mechanism |
 |---|---|---|
 | **D — dynamic by nature** | typescript, javascript, python, ruby, php, perl, lua, elixir, clojure | `require`/`import()`, `importlib`, `require`+const lookup, Composer autoload, `require`+`can`, `require` over `package.path`, `Code.ensure_loaded?`, `requiring-resolve` |
-| **D — dynamic by platform** | java, kotlin, scala, csharp | `ServiceLoader`/`Class.forName`; `AssemblyLoadContext` (breaks under AOT/trimming — the port says so) |
+| **D — dynamic by platform** | java, kotlin, scala, csharp, fsharp | `ServiceLoader`/`Class.forName`; `AssemblyLoadContext` (breaks under AOT/trimming — the port says so) |
 | **D — dynamic, opt-in** | ocaml (`Dynlink`, `.cmxs`), c, cpp (`dlopen`/`LoadLibrary`) | real, but ABI-fragile; off unless the host asks for it |
 | **S — static only** | go, rust, swift, dart, haskell, zig, lean | package `init()` registration (go — `plugin.Open` exists, but needs cgo, a narrow platform set, and a byte-identical toolchain and dependency graph, so it is not the model); inventory/ctor registration or an explicit registry function elsewhere |
 
@@ -2334,14 +2334,14 @@ Everything else is methods on the host and instance types.
 
 ### 16.1 Port tiers
 
-Rollout follows station's tiering habit rather than pretending 23
+Rollout follows station's tiering habit rather than pretending 24
 languages arrive together:
 
 | tier | ports | what "done" means |
 |---|---|---|
 | **1 — reference** | typescript | canonical; every section; both integration suites |
 | **2 — proving pair** | go, python | one static-only + one dynamic; these two exist to break TypeScript-shaped assumptions before they spread |
-| **3 — the rest of A** | javascript, ruby, php, java, csharp, rust, perl, lua, elixir, dart, swift, kotlin, scala, clojure | full corpus; dynamic where the tier-D table says so |
+| **3 — the rest of A** | javascript, ruby, php, java, csharp, fsharp, rust, perl, lua, elixir, dart, swift, kotlin, scala, clojure | full corpus; dynamic where the tier-D table says so |
 | **4 — constrained** | c, cpp, zig, haskell, ocaml, lean | static-only, full corpus, hand-rolled where needed |
 
 A port is "complete" when it passes every corpus section, implements

@@ -27,6 +27,7 @@ labour
 clojure
 cpp
 csharp
+fsharp
 haskell
 javascript(?:'s)?
 kotlin

@@ -69,6 +69,7 @@ PORTS = {
     'java': ['java/src'],
     'lua': ['lua/src'],
     'csharp': ['csharp/src'],
+    'fsharp': ['fsharp/src'],
     'elixir': ['elixir/lib'],
     'clojure': ['clojure/src'],
     'dart': ['dart/lib'],
