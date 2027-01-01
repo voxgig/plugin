@@ -1,6 +1,7 @@
 package plugin
 
 import (
+	"encoding/json"
 	"sort"
 	"strconv"
 	"strings"
@@ -167,8 +168,12 @@ func matchvalue(want any, got any) bool {
 	}
 }
 
+// numval is the one reader of a number from an untyped value: each of
+// Go's number types, and the json.Number of a decoder told UseNumber.
 func numval(v any) (float64, bool) {
 	switch n := v.(type) {
+	case json.Number:
+		return jsonnumber(string(n))
 	case int:
 		return float64(n), true
 	case int8:
@@ -195,4 +200,50 @@ func numval(v any) (float64, bool) {
 		return n, true
 	}
 	return 0, false
+}
+
+// jsonnumber reads a numeral as JSON.parse does: one past a double's
+// range is infinite. Text that is no JSON number is no number.
+func jsonnumber(text string) (float64, bool) {
+	if !isnumeral(text) {
+		return 0, false
+	}
+	f, _ := strconv.ParseFloat(text, 64)
+	return f, true
+}
+
+func isnumeral(s string) bool {
+	i, n := 0, len(s)
+	digits := func() bool {
+		start := i
+		for i < n && '0' <= s[i] && s[i] <= '9' {
+			i++
+		}
+		return start < i
+	}
+
+	if i < n && '-' == s[i] {
+		i++
+	}
+	if i < n && '0' == s[i] {
+		i++
+	} else if !digits() {
+		return false
+	}
+	if i < n && '.' == s[i] {
+		i++
+		if !digits() {
+			return false
+		}
+	}
+	if i < n && ('e' == s[i] || 'E' == s[i]) {
+		i++
+		if i < n && ('+' == s[i] || '-' == s[i]) {
+			i++
+		}
+		if !digits() {
+			return false
+		}
+	}
+	return i == n
 }

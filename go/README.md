@@ -49,6 +49,14 @@ host := plugin.MakeHost(plugin.HostOptions{
 _, err = host.Ready("retry$fast")
 ```
 
+## What a number is
+
+A number in a document is any of Go's integer and float types, or the
+`json.Number` that a decoder told `UseNumber` gives. A `json.Number` is
+read as `JSON.parse` reads its text: one past a double's range is
+infinite, and text that is no JSON number is no number. A `*big.Int` or
+a `*big.Float` is no number.
+
 ## Two things this port does differently, on purpose
 
 **Errors are returned, not raised.** Every fallible function returns

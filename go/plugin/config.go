@@ -431,7 +431,7 @@ func deepof(directive any) (int, bool) {
 	if !has {
 		return 0, false
 	}
-	f, ok := tonumber(n)
+	f, ok := numval(n)
 	if !ok {
 		return 0, false
 	}
@@ -486,24 +486,8 @@ func or(v string, dflt string) string {
 	return v
 }
 
-// tonumber accepts every numeric shape a decoded document can carry:
-// encoding/json gives float64, a hand-built map may carry int.
-func tonumber(v any) (float64, bool) {
-	switch n := v.(type) {
-	case float64:
-		return n, true
-	case float32:
-		return float64(n), true
-	case int:
-		return float64(n), true
-	case int64:
-		return float64(n), true
-	}
-	return 0, false
-}
-
 func isposint(v any) bool {
-	f, ok := tonumber(v)
+	f, ok := numval(v)
 	if !ok {
 		return false
 	}

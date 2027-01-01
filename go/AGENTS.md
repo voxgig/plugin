@@ -53,7 +53,10 @@ x`, use `v, ok := m[k]`. `config.go`'s `pick` exists for exactly this
 and should be used rather than re-derived.
 
 **JSON numbers are `float64`.** Anything decoded from a document or the
-corpus is `float64`, never `int`. `tonumber` accepts both.
+corpus is `float64`, never `int`, unless the decoder was told
+`UseNumber`, which gives a `json.Number`. `numval` is the one reader of
+a number from an `any`, and takes all of them. A `*big.Int` or a
+`*big.Float` is no number, as a BigInt is none in the canonical.
 
 **`json.Marshal` escapes HTML by default.** `<` becomes `<`, which
 breaks §12 message parity against every other port. Use `marshal` /

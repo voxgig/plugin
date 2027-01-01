@@ -70,6 +70,12 @@ comparing it — and the corpus runner's `matches` originally did, in the
 a string and failed thirty entries that were in fact correct. The type test
 now comes first, and the comment there says why.
 
+A second limit is `JSON::PP`'s. With no option it hands a whole number of
+21 digits or more to the host as text. In a document the host decoded,
+such a numeral is text like any other, and the port reads it as text. The
+port's own reader of an environment value gives the numeral a fraction
+first, and reads the number the canonical reads.
+
 ## Two more that cost real debugging
 
 **`foreach` ALIASES its list, and aliasing a hash element autovivifies
