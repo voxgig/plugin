@@ -39,20 +39,34 @@ object Corpus {
     * value; `/re/` matches a string as a regular expression.
     */
   def matches(expect: Value, actual: Option[Value]): Boolean = {
-    if (expect == VStr("__EXISTS__")) return actual.exists(!_.isNull)
-    if (expect == VStr("__UNDEF__")) return actual.isEmpty
-    if (expect == VStr("__NULL__")) return actual.exists(_.isNull)
-
+    // The oracle reads the case classes and the pairs for itself.
+    val gotNull = actual match {
+      case Some(VNull) => true
+      case _           => false
+    }
     val got = actual.getOrElse(VNull)
 
     expect match {
+      case VStr("__EXISTS__") => actual.isDefined && !gotNull
+      case VStr("__UNDEF__")  => actual.isEmpty
+      case VStr("__NULL__")   => gotNull
       case VStr(p) if p.length > 2 && p.startsWith("/") && p.endsWith("/") =>
-        got.asString.exists(text => p.substring(1, p.length - 1).r.findFirstIn(text).isDefined)
+        got match {
+          case VStr(text) => p.substring(1, p.length - 1).r.findFirstIn(text).isDefined
+          case _          => false
+        }
       case VList(want) =>
-        got.isList && want.length == got.items.length &&
-          want.zip(got.items).forall { case (e, a) => matches(e, Some(a)) }
-      case VMap(_) =>
-        got.isMap && expect.keys.forall(k => matches(expect.at(k), got.get(k)))
+        got match {
+          case VList(have) =>
+            want.length == have.length &&
+              want.zip(have).forall { case (e, a) => matches(e, Some(a)) }
+          case _ => false
+        }
+      case VMap(want) =>
+        got match {
+          case VMap(have) => want.forall { case (k, e) => matches(e, have.get(k)) }
+          case _          => false
+        }
       case _ => same(expect, got)
     }
   }

@@ -87,33 +87,45 @@ pub fn label(group: []const u8, i: usize, entry: ?*v.Value) []const u8 {
     return v.print("{s}#{d}", .{ group, i });
 }
 
+/// The oracle reads the tag and the storage for itself.
+fn kindOf(x: ?*const v.Value) v.Kind {
+    return if (x) |p| p.kind else .nul;
+}
+
+fn entryOf(m: *const v.Value, key: []const u8) ?*v.Value {
+    for (m.entries.items) |e| {
+        if (std.mem.eql(u8, e.key, key)) return e.val;
+    }
+    return null;
+}
+
 /// Deep equality over spec values: key order never matters, list order
 /// always does. Written here, not taken from the library.
 pub fn equal(a: ?*v.Value, b: ?*v.Value) bool {
-    const anull = v.isNull(a);
-    const bnull = v.isNull(b);
-    if (anull or bnull) return anull and bnull;
-    if (a.?.kind != b.?.kind) return false;
-    return switch (a.?.kind) {
-        .boolean => v.asBool(a) == v.asBool(b),
-        .num => v.asNum(a) == v.asNum(b),
-        .str => std.mem.eql(u8, v.asStr(a), v.asStr(b)),
+    const ka = kindOf(a);
+    if (ka != kindOf(b)) return false;
+    return switch (ka) {
+        .nul => true,
+        .boolean => a.?.boolean == b.?.boolean,
+        .num => a.?.num == b.?.num,
+        .str => std.mem.eql(u8, a.?.str, b.?.str),
         .list => blk: {
-            if (v.len(a) != v.len(b)) break :blk false;
-            for (v.items(a), 0..) |x, i| {
-                if (!equal(x, v.at(b, i))) break :blk false;
+            const xs = a.?.items.items;
+            const ys = b.?.items.items;
+            if (xs.len != ys.len) break :blk false;
+            for (xs, 0..) |x, i| {
+                if (!equal(x, ys[i])) break :blk false;
             }
             break :blk true;
         },
         .map => blk: {
-            if (v.len(a) != v.len(b)) break :blk false;
-            for (v.keys(a)) |k| {
-                if (!v.has(b, k)) break :blk false;
-                if (!equal(v.get(a, k), v.get(b, k))) break :blk false;
+            if (a.?.entries.items.len != b.?.entries.items.len) break :blk false;
+            for (a.?.entries.items) |e| {
+                const other = entryOf(b.?, e.key) orelse break :blk false;
+                if (!equal(e.val, other)) break :blk false;
             }
             break :blk true;
         },
-        else => true,
     };
 }
 
@@ -163,29 +175,35 @@ pub fn regexlite(pattern: []const u8, text: []const u8) bool {
 /// partial map matching. `present` distinguishes an absent key from one
 /// holding null, which __UNDEF__ and __NULL__ exist to tell apart.
 pub fn matches(expect: ?*v.Value, actual: ?*v.Value, present: bool) bool {
-    if (v.isStr(expect)) {
-        const s = v.asStr(expect);
-        if (std.mem.eql(u8, s, "__EXISTS__")) return present and !v.isNull(actual);
+    const ke = kindOf(expect);
+    const ka = kindOf(actual);
+    if (ke == .str) {
+        const s = expect.?.str;
+        if (std.mem.eql(u8, s, "__EXISTS__")) return present and ka != .nul;
         if (std.mem.eql(u8, s, "__UNDEF__")) return !present;
-        if (std.mem.eql(u8, s, "__NULL__")) return present and v.isNull(actual);
+        if (std.mem.eql(u8, s, "__NULL__")) return present and ka == .nul;
         if (s.len > 2 and s[0] == '/' and s[s.len - 1] == '/') {
-            if (!v.isStr(actual)) return false;
-            return regexlite(s[1 .. s.len - 1], v.asStr(actual));
+            if (ka != .str) return false;
+            return regexlite(s[1 .. s.len - 1], actual.?.str);
         }
     }
 
-    if (v.isList(expect)) {
-        if (!v.isList(actual) or v.len(expect) != v.len(actual)) return false;
-        for (v.items(expect), 0..) |x, i| {
-            if (!matches(x, v.at(actual, i), true)) return false;
+    if (ke == .list) {
+        if (ka != .list) return false;
+        const want = expect.?.items.items;
+        const got = actual.?.items.items;
+        if (want.len != got.len) return false;
+        for (want, 0..) |x, i| {
+            if (!matches(x, got[i], true)) return false;
         }
         return true;
     }
 
-    if (v.isMap(expect)) {
-        if (!v.isMap(actual)) return false;
-        for (v.sortedKeys(expect)) |k| {
-            if (!matches(v.get(expect, k), v.get(actual, k), v.has(actual, k))) return false;
+    if (ke == .map) {
+        if (ka != .map) return false;
+        for (expect.?.entries.items) |e| {
+            const got = entryOf(actual.?, e.key);
+            if (!matches(e.val, got, got != null)) return false;
         }
         return true;
     }

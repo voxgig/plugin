@@ -66,42 +66,53 @@ std::string corpuslabel(const std::string& group, size_t i, const V& entry) {
   return group + "#" + std::to_string(i);
 }
 
+/* The oracle reads the tag and the storage for itself. */
+static Kind kindof(const V& v) { return v ? v->kind : Kind::Null; }
+
+static const V* entryof(const V& m, const std::string& key) {
+  for (const auto& e : m->entries) {
+    if (e.first == key) return &e.second;
+  }
+  return nullptr;
+}
+
 bool corpusequal(const V& a, const V& b) {
-  bool anull = isnull(a), bnull = isnull(b);
-  if (anull || bnull) return anull && bnull;
-  if (a->kind != b->kind) return false;
-  switch (a->kind) {
+  Kind ka = kindof(a), kb = kindof(b);
+  if (ka != kb) return false;
+  switch (ka) {
+    case Kind::Null: return true;
     case Kind::Bool: return a->boolean == b->boolean;
     case Kind::Num: return a->num == b->num;
     case Kind::Str: return a->str == b->str;
     case Kind::List: {
-      if (len(a) != len(b)) return false;
-      for (size_t i = 0; i < len(a); i++) {
-        if (!corpusequal(at(a, i), at(b, i))) return false;
+      if (a->items.size() != b->items.size()) return false;
+      for (size_t i = 0; i < a->items.size(); i++) {
+        if (!corpusequal(a->items[i], b->items[i])) return false;
       }
       return true;
     }
     case Kind::Map: {
-      if (len(a) != len(b)) return false;
-      for (const auto& k : keys(a)) {
-        if (!has(b, k)) return false;
-        if (!corpusequal(get(a, k), get(b, k))) return false;
+      if (a->entries.size() != b->entries.size()) return false;
+      for (const auto& e : a->entries) {
+        const V* other = entryof(b, e.first);
+        if (nullptr == other || !corpusequal(e.second, *other)) return false;
       }
       return true;
     }
-    default: return true;
   }
+  return false;
 }
 
 bool corpusmatches(const V& expect, const V& actual, bool present) {
-  if (isstr(expect)) {
-    const std::string s = asstr(expect);
-    if ("__EXISTS__" == s) return present && !isnull(actual);
+  Kind ke = kindof(expect), ka = kindof(actual);
+  if (Kind::Str == ke) {
+    const std::string& s = expect->str;
+    if ("__EXISTS__" == s) return present && Kind::Null != ka;
     if ("__UNDEF__" == s) return !present;
-    if ("__NULL__" == s) return present && isnull(actual);
+    if ("__NULL__" == s) return present && Kind::Null == ka;
 
     if (2 < s.size() && '/' == s.front() && '/' == s.back()) {
-      if (!isstr(actual)) return false;
+      if (Kind::Str != ka) return false;
       try {
         /* ECMAScript, which is std::regex's default and the dialect the
          * corpus is actually written in: the patterns are JavaScript
@@ -110,7 +121,7 @@ bool corpusmatches(const V& expect, const V& actual, bool present) {
          * tolerates it, which is why the c port next door gets away
          * with REG_EXTENDED, and libstdc++ does not. */
         std::regex re(s.substr(1, s.size() - 2));
-        return std::regex_search(asstr(actual), re);
+        return std::regex_search(actual->str, re);
       }
       catch (const std::regex_error&) {
         return false;
@@ -118,18 +129,19 @@ bool corpusmatches(const V& expect, const V& actual, bool present) {
     }
   }
 
-  if (islist(expect)) {
-    if (!islist(actual) || len(expect) != len(actual)) return false;
-    for (size_t i = 0; i < len(expect); i++) {
-      if (!corpusmatches(at(expect, i), at(actual, i), true)) return false;
+  if (Kind::List == ke) {
+    if (Kind::List != ka || expect->items.size() != actual->items.size()) return false;
+    for (size_t i = 0; i < expect->items.size(); i++) {
+      if (!corpusmatches(expect->items[i], actual->items[i], true)) return false;
     }
     return true;
   }
 
-  if (ismap(expect)) {
-    if (!ismap(actual)) return false;
-    for (const auto& k : sortedkeys(expect)) {
-      if (!corpusmatches(get(expect, k), get(actual, k), has(actual, k))) {
+  if (Kind::Map == ke) {
+    if (Kind::Map != ka) return false;
+    for (const auto& e : expect->entries) {
+      const V* got = entryof(actual, e.first);
+      if (!corpusmatches(e.second, nullptr == got ? V() : *got, nullptr != got)) {
         return false;
       }
     }

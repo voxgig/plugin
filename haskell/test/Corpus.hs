@@ -74,8 +74,8 @@ corpusEqual (VBool a) (VBool b) = a == b
 corpusEqual (VNum a) (VNum b) = a == b
 corpusEqual (VStr a) (VStr b) = a == b
 corpusEqual (VList a) (VList b) = length a == length b && and (zipWith corpusEqual a b)
-corpusEqual a@(VMap x) b@(VMap y) =
-  length x == length y && all (\k -> vhas b k && corpusEqual (vget a k) (vget b k)) (vkeys a)
+corpusEqual (VMap x) (VMap y) =
+  length x == length y && all (\(k, v) -> maybe False (corpusEqual v) (lookup k y)) x
 corpusEqual _ _ = False
 
 -- | A LITERAL-WITH-ANCHORS MATCHER, NOT A REGEX ENGINE.
@@ -115,27 +115,35 @@ regexLite pattern text = go pattern "" False
 -- absent key from one holding null, which @__UNDEF__@ and @__NULL__@
 -- exist to tell apart.
 corpusMatches :: Value -> Value -> Bool -> Bool
-corpusMatches expect actual present
-  | isStr expect =
-      case asStr expect of
-        "__EXISTS__" -> present && not (isNull actual)
-        "__UNDEF__" -> not present
-        "__NULL__" -> present && isNull actual
-        s
-          | length s > 2 && take 1 s == "/" && last s == '/' ->
-              isStr actual && regexLite (init (drop 1 s)) (asStr actual)
-          | otherwise -> structural
-  | otherwise = structural
+corpusMatches expect actual present =
+  case expect of
+    VStr "__EXISTS__" -> present && not gotNull
+    VStr "__UNDEF__" -> not present
+    VStr "__NULL__" -> present && gotNull
+    VStr s
+      | length s > 2 && take 1 s == "/" && last s == '/' ->
+          case actual of
+            VStr text -> regexLite (init (drop 1 s)) text
+            _ -> False
+    VList want ->
+      case actual of
+        VList got ->
+          length want == length got
+            && and (zipWith (\e a -> corpusMatches e a True) want got)
+        _ -> False
+    VMap want ->
+      case actual of
+        VMap got -> all (matchPair got) want
+        _ -> False
+    _ -> corpusEqual expect actual
   where
-    structural
-      | isList expect =
-          isList actual && vlen expect == vlen actual
-            && and (zipWith (\e a -> corpusMatches e a True) (vitems expect) (vitems actual))
-      | isMap expect =
-          isMap actual
-            && all (\k -> corpusMatches (vget expect k) (vget actual k) (vhas actual k))
-                 (sort (vkeys expect))
-      | otherwise = corpusEqual expect actual
+    -- The oracle reads the constructors and the pairs for itself.
+    gotNull = case actual of
+      VNull -> True
+      _ -> False
+    matchPair got (k, e) = case lookup k got of
+      Just a -> corpusMatches e a True
+      Nothing -> corpusMatches e VNull False
 
 -- | Run one entry and report the disagreement, or 'Nothing' when it
 -- passes.

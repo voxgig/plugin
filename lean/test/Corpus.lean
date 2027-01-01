@@ -57,6 +57,10 @@ def corpusLabel (group : String) (i : Nat) (entry : Value) : String :=
   let id := entry.get "id"
   if id.isStr then id.asStr else group ++ "#" ++ toString i
 
+/-- The oracle reads the constructors and the pairs for itself. -/
+private def pairOf (kvs : List (String × Value)) (key : String) : Option Value :=
+  (kvs.find? (fun p => p.1 == key)).map (fun p => p.2)
+
 /-- Deep equality over spec values: key order never matters, list order
 always does. Written here, not taken from the library. -/
 partial def corpusEqual (a b : Value) : Bool :=
@@ -67,7 +71,9 @@ partial def corpusEqual (a b : Value) : Bool :=
   | .str x, .str y => x == y
   | .list x, .list y => x.length == y.length && (x.zip y).all (fun p => corpusEqual p.1 p.2)
   | .map x, .map y =>
-    x.length == y.length && x.all (fun p => b.has p.1 && corpusEqual p.2 (b.get p.1))
+    x.length == y.length && x.all (fun p => match pairOf y p.1 with
+      | some w => corpusEqual p.2 w
+      | none => false)
   | _, _ => false
 
 /-- A LITERAL-WITH-ANCHORS MATCHER, NOT A REGEX ENGINE.
@@ -113,36 +119,39 @@ def regexLite (pattern text : String) : Except String Bool :=
 and partial map matching. `present` distinguishes an absent key from one
 holding null, which `__UNDEF__` and `__NULL__` exist to tell apart. -/
 partial def corpusMatches (expect actual : Value) (present : Bool) : Except String Bool :=
+  let gotNull : Bool := match actual with
+    | .null => true
+    | _ => false
+  let every (triples : List (Value × Value × Bool)) : Except String Bool :=
+    triples.foldl
+      (fun acc t => match acc with
+        | .error e => .error e
+        | .ok false => .ok false
+        | .ok true => corpusMatches t.1 t.2.1 t.2.2)
+      (.ok true)
   let structural : Except String Bool :=
-    if expect.isList then
-      if !actual.isList || expect.len != actual.len then .ok false
-      else
-        ((expect.items).zip (actual.items)).foldl
-          (fun acc p => match acc with
-            | .error e => .error e
-            | .ok false => .ok false
-            | .ok true => corpusMatches p.1 p.2 true)
-          (.ok true)
-    else if expect.isMap then
-      if !actual.isMap then .ok false
-      else
-        (expect.sortedKeys).foldl
-          (fun acc k => match acc with
-            | .error e => .error e
-            | .ok false => .ok false
-            | .ok true => corpusMatches (expect.get k) (actual.get k) (actual.has k))
-          (.ok true)
-    else .ok (corpusEqual expect actual)
-  if expect.isStr then
-    let s := expect.asStr
-    if s == "__EXISTS__" then .ok (present && !actual.isNull)
+    match expect, actual with
+    | .list want, .list got =>
+      if want.length != got.length then .ok false
+      else every ((want.zip got).map (fun p => (p.1, p.2, true)))
+    | .list _, _ => .ok false
+    | .map want, .map got =>
+      every (want.map (fun p => match pairOf got p.1 with
+        | some a => (p.2, a, true)
+        | none => (p.2, Value.null, false)))
+    | .map _, _ => .ok false
+    | _, _ => .ok (corpusEqual expect actual)
+  match expect with
+  | .str s =>
+    if s == "__EXISTS__" then .ok (present && !gotNull)
     else if s == "__UNDEF__" then .ok (!present)
-    else if s == "__NULL__" then .ok (present && actual.isNull)
+    else if s == "__NULL__" then .ok (present && gotNull)
     else if s.length > 2 && s.startsWith "/" && s.endsWith "/" then
-      if !actual.isStr then .ok false
-      else regexLite (s.drop 1 |>.dropEnd 1 |>.toString) actual.asStr
+      match actual with
+      | .str text => regexLite (s.drop 1 |>.dropEnd 1 |>.toString) text
+      | _ => .ok false
     else structural
-  else structural
+  | _ => structural
 
 /-- Run one entry and report the disagreement, or `none` when it passes.
 
