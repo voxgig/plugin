@@ -2126,6 +2126,263 @@ primary: capability: {
       ] }
       match: { out: [ { ref: 'late' }, { ref: 'early' } ] }
     }
+    # A PRIORITY IS A NUMBER, and ranks as one: a port that reads it into
+    # an integer of its own drops the fraction, or the size.
+    {
+      id: 'capability/rank#fraction'
+      in: { req: { name: 's' }, candidates: [
+        { ref: 'a', pos: 0, provides: { name: 's', version: '2.1', priority: 0.7 } }
+        { ref: 'b', pos: 1, provides: { name: 's', version: '2.1', priority: 0.2 } }
+      ] }
+      match: { out: [ { ref: 'b' }, { ref: 'a' } ] }
+    }
+    {
+      in: { req: { name: 's' }, candidates: [
+        { ref: 'a', pos: 0, provides: { name: 's', version: '2.1', priority: 0.2 } }
+        { ref: 'b', pos: 1, provides: { name: 's', version: '2.1', priority: 0.7 } }
+      ] }
+      match: { out: [ { ref: 'a' }, { ref: 'b' } ] }
+    }
+    {
+      in: { req: { name: 's' }, candidates: [
+        { ref: 'a', pos: 0, provides: { name: 's', version: '2.1', priority: 1 } }
+        { ref: 'b', pos: 1, provides: { name: 's', version: '2.1', priority: 0.5 } }
+      ] }
+      match: { out: [ { ref: 'b' }, { ref: 'a' } ] }
+    }
+    {
+      in: { req: { name: 's' }, candidates: [
+        { ref: 'a', pos: 0, provides: { name: 's', version: '2.1', priority: 0.5 } }
+        { ref: 'b', pos: 1, provides: { name: 's', version: '2.1', priority: 1 } }
+      ] }
+      match: { out: [ { ref: 'a' }, { ref: 'b' } ] }
+    }
+    {
+      in: { req: { name: 's' }, candidates: [
+        { ref: 'a', pos: 0, provides: { name: 's', version: '2.1', priority: 0.5 } }
+        { ref: 'b', pos: 1, provides: { name: 's', version: '2.1' } }
+        { ref: 'c', pos: 2, provides: { name: 's', version: '2.1', priority: -0.5 } }
+      ] }
+      match: { out: [ { ref: 'c' }, { ref: 'b' }, { ref: 'a' } ] }
+    }
+    {
+      in: { req: { name: 's' }, candidates: [
+        { ref: 'a', pos: 0, provides: { name: 's', version: '2.1', priority: -0.5 } }
+        { ref: 'b', pos: 1, provides: { name: 's', version: '2.1' } }
+        { ref: 'c', pos: 2, provides: { name: 's', version: '2.1', priority: 0.5 } }
+      ] }
+      match: { out: [ { ref: 'a' }, { ref: 'b' }, { ref: 'c' } ] }
+    }
+    {
+      id: 'capability/rank#past-integer'
+      in: { req: { name: 's' }, candidates: [
+        { ref: 'a', pos: 0, provides: { name: 's', version: '2.1', priority: 1.5e300 } }
+        { ref: 'b', pos: 1, provides: { name: 's', version: '2.1', priority: 1 } }
+      ] }
+      match: { out: [ { ref: 'b' }, { ref: 'a' } ] }
+    }
+    {
+      in: { req: { name: 's' }, candidates: [
+        { ref: 'a', pos: 0, provides: { name: 's', version: '2.1', priority: 1 } }
+        { ref: 'b', pos: 1, provides: { name: 's', version: '2.1', priority: 1.5e300 } }
+      ] }
+      match: { out: [ { ref: 'a' }, { ref: 'b' } ] }
+    }
+    {
+      in: { req: { name: 's' }, candidates: [
+        { ref: 'a', pos: 0, provides: { name: 's', version: '2.1', priority: 1e20 } }
+        { ref: 'b', pos: 1, provides: { name: 's', version: '2.1', priority: 2e19 } }
+      ] }
+      match: { out: [ { ref: 'b' }, { ref: 'a' } ] }
+    }
+    {
+      in: { req: { name: 's' }, candidates: [
+        { ref: 'a', pos: 0, provides: { name: 's', version: '2.1', priority: 2e19 } }
+        { ref: 'b', pos: 1, provides: { name: 's', version: '2.1', priority: 1e20 } }
+      ] }
+      match: { out: [ { ref: 'a' }, { ref: 'b' } ] }
+    }
+    # What is no number is no priority, whatever it would coerce to: it
+    # reads as 0, as a band does, so it ties with a 0 and with none given.
+    # NaN is no priority either. JSON cannot state it, so each port's own
+    # tests hold that.
+    {
+      id: 'capability/rank#not-a-number'
+      in: { req: { name: 's' }, candidates: [
+        { ref: 'a', pos: 0, provides: { name: 's', version: '2.1', priority: 0.5 } }
+        { ref: 'b', pos: 1, provides: { name: 's', version: '2.1', priority: '5' } }
+        { ref: 'c', pos: 2, provides: { name: 's', version: '2.1', priority: 0 } }
+        { ref: 'd', pos: 3, provides: { name: 's', version: '2.1', priority: -0.5 } }
+      ] }
+      match: { out: [ { ref: 'd' }, { ref: 'b' }, { ref: 'c' }, { ref: 'a' } ] }
+    }
+    {
+      in: { req: { name: 's' }, candidates: [
+        { ref: 'a', pos: 0, provides: { name: 's', version: '2.1', priority: -0.5 } }
+        { ref: 'b', pos: 1, provides: { name: 's', version: '2.1', priority: 0 } }
+        { ref: 'c', pos: 2, provides: { name: 's', version: '2.1', priority: '5' } }
+        { ref: 'd', pos: 3, provides: { name: 's', version: '2.1', priority: 0.5 } }
+      ] }
+      match: { out: [ { ref: 'a' }, { ref: 'b' }, { ref: 'c' }, { ref: 'd' } ] }
+    }
+    {
+      in: { req: { name: 's' }, candidates: [
+        { ref: 'a', pos: 0, provides: { name: 's', version: '2.1', priority: 0.5 } }
+        { ref: 'b', pos: 1, provides: { name: 's', version: '2.1', priority: 'abc' } }
+        { ref: 'c', pos: 2, provides: { name: 's', version: '2.1', priority: 0 } }
+        { ref: 'd', pos: 3, provides: { name: 's', version: '2.1', priority: -0.5 } }
+      ] }
+      match: { out: [ { ref: 'd' }, { ref: 'b' }, { ref: 'c' }, { ref: 'a' } ] }
+    }
+    {
+      in: { req: { name: 's' }, candidates: [
+        { ref: 'a', pos: 0, provides: { name: 's', version: '2.1', priority: -0.5 } }
+        { ref: 'b', pos: 1, provides: { name: 's', version: '2.1', priority: 0 } }
+        { ref: 'c', pos: 2, provides: { name: 's', version: '2.1', priority: 'abc' } }
+        { ref: 'd', pos: 3, provides: { name: 's', version: '2.1', priority: 0.5 } }
+      ] }
+      match: { out: [ { ref: 'a' }, { ref: 'b' }, { ref: 'c' }, { ref: 'd' } ] }
+    }
+    {
+      in: { req: { name: 's' }, candidates: [
+        { ref: 'a', pos: 0, provides: { name: 's', version: '2.1', priority: 0.5 } }
+        { ref: 'b', pos: 1, provides: { name: 's', version: '2.1', priority: '' } }
+        { ref: 'c', pos: 2, provides: { name: 's', version: '2.1', priority: 0 } }
+        { ref: 'd', pos: 3, provides: { name: 's', version: '2.1', priority: -0.5 } }
+      ] }
+      match: { out: [ { ref: 'd' }, { ref: 'b' }, { ref: 'c' }, { ref: 'a' } ] }
+    }
+    {
+      in: { req: { name: 's' }, candidates: [
+        { ref: 'a', pos: 0, provides: { name: 's', version: '2.1', priority: -0.5 } }
+        { ref: 'b', pos: 1, provides: { name: 's', version: '2.1', priority: 0 } }
+        { ref: 'c', pos: 2, provides: { name: 's', version: '2.1', priority: '' } }
+        { ref: 'd', pos: 3, provides: { name: 's', version: '2.1', priority: 0.5 } }
+      ] }
+      match: { out: [ { ref: 'a' }, { ref: 'b' }, { ref: 'c' }, { ref: 'd' } ] }
+    }
+    {
+      in: { req: { name: 's' }, candidates: [
+        { ref: 'a', pos: 0, provides: { name: 's', version: '2.1', priority: 0.5 } }
+        { ref: 'b', pos: 1, provides: { name: 's', version: '2.1', priority: true } }
+        { ref: 'c', pos: 2, provides: { name: 's', version: '2.1', priority: 0 } }
+        { ref: 'd', pos: 3, provides: { name: 's', version: '2.1', priority: -0.5 } }
+      ] }
+      match: { out: [ { ref: 'd' }, { ref: 'b' }, { ref: 'c' }, { ref: 'a' } ] }
+    }
+    {
+      in: { req: { name: 's' }, candidates: [
+        { ref: 'a', pos: 0, provides: { name: 's', version: '2.1', priority: -0.5 } }
+        { ref: 'b', pos: 1, provides: { name: 's', version: '2.1', priority: 0 } }
+        { ref: 'c', pos: 2, provides: { name: 's', version: '2.1', priority: true } }
+        { ref: 'd', pos: 3, provides: { name: 's', version: '2.1', priority: 0.5 } }
+      ] }
+      match: { out: [ { ref: 'a' }, { ref: 'b' }, { ref: 'c' }, { ref: 'd' } ] }
+    }
+    {
+      in: { req: { name: 's' }, candidates: [
+        { ref: 'a', pos: 0, provides: { name: 's', version: '2.1', priority: 0.5 } }
+        { ref: 'b', pos: 1, provides: { name: 's', version: '2.1', priority: false } }
+        { ref: 'c', pos: 2, provides: { name: 's', version: '2.1', priority: 0 } }
+        { ref: 'd', pos: 3, provides: { name: 's', version: '2.1', priority: -0.5 } }
+      ] }
+      match: { out: [ { ref: 'd' }, { ref: 'b' }, { ref: 'c' }, { ref: 'a' } ] }
+    }
+    {
+      in: { req: { name: 's' }, candidates: [
+        { ref: 'a', pos: 0, provides: { name: 's', version: '2.1', priority: -0.5 } }
+        { ref: 'b', pos: 1, provides: { name: 's', version: '2.1', priority: 0 } }
+        { ref: 'c', pos: 2, provides: { name: 's', version: '2.1', priority: false } }
+        { ref: 'd', pos: 3, provides: { name: 's', version: '2.1', priority: 0.5 } }
+      ] }
+      match: { out: [ { ref: 'a' }, { ref: 'b' }, { ref: 'c' }, { ref: 'd' } ] }
+    }
+    {
+      in: { req: { name: 's' }, candidates: [
+        { ref: 'a', pos: 0, provides: { name: 's', version: '2.1', priority: 0.5 } }
+        { ref: 'b', pos: 1, provides: { name: 's', version: '2.1', priority: [5] } }
+        { ref: 'c', pos: 2, provides: { name: 's', version: '2.1', priority: 0 } }
+        { ref: 'd', pos: 3, provides: { name: 's', version: '2.1', priority: -0.5 } }
+      ] }
+      match: { out: [ { ref: 'd' }, { ref: 'b' }, { ref: 'c' }, { ref: 'a' } ] }
+    }
+    {
+      in: { req: { name: 's' }, candidates: [
+        { ref: 'a', pos: 0, provides: { name: 's', version: '2.1', priority: -0.5 } }
+        { ref: 'b', pos: 1, provides: { name: 's', version: '2.1', priority: 0 } }
+        { ref: 'c', pos: 2, provides: { name: 's', version: '2.1', priority: [5] } }
+        { ref: 'd', pos: 3, provides: { name: 's', version: '2.1', priority: 0.5 } }
+      ] }
+      match: { out: [ { ref: 'a' }, { ref: 'b' }, { ref: 'c' }, { ref: 'd' } ] }
+    }
+    {
+      in: { req: { name: 's' }, candidates: [
+        { ref: 'a', pos: 0, provides: { name: 's', version: '2.1', priority: 0.5 } }
+        { ref: 'b', pos: 1, provides: { name: 's', version: '2.1', priority: [] } }
+        { ref: 'c', pos: 2, provides: { name: 's', version: '2.1', priority: 0 } }
+        { ref: 'd', pos: 3, provides: { name: 's', version: '2.1', priority: -0.5 } }
+      ] }
+      match: { out: [ { ref: 'd' }, { ref: 'b' }, { ref: 'c' }, { ref: 'a' } ] }
+    }
+    {
+      in: { req: { name: 's' }, candidates: [
+        { ref: 'a', pos: 0, provides: { name: 's', version: '2.1', priority: -0.5 } }
+        { ref: 'b', pos: 1, provides: { name: 's', version: '2.1', priority: 0 } }
+        { ref: 'c', pos: 2, provides: { name: 's', version: '2.1', priority: [] } }
+        { ref: 'd', pos: 3, provides: { name: 's', version: '2.1', priority: 0.5 } }
+      ] }
+      match: { out: [ { ref: 'a' }, { ref: 'b' }, { ref: 'c' }, { ref: 'd' } ] }
+    }
+    {
+      in: { req: { name: 's' }, candidates: [
+        { ref: 'a', pos: 0, provides: { name: 's', version: '2.1', priority: 0.5 } }
+        { ref: 'b', pos: 1, provides: { name: 's', version: '2.1', priority: {} } }
+        { ref: 'c', pos: 2, provides: { name: 's', version: '2.1', priority: 0 } }
+        { ref: 'd', pos: 3, provides: { name: 's', version: '2.1', priority: -0.5 } }
+      ] }
+      match: { out: [ { ref: 'd' }, { ref: 'b' }, { ref: 'c' }, { ref: 'a' } ] }
+    }
+    {
+      in: { req: { name: 's' }, candidates: [
+        { ref: 'a', pos: 0, provides: { name: 's', version: '2.1', priority: -0.5 } }
+        { ref: 'b', pos: 1, provides: { name: 's', version: '2.1', priority: 0 } }
+        { ref: 'c', pos: 2, provides: { name: 's', version: '2.1', priority: {} } }
+        { ref: 'd', pos: 3, provides: { name: 's', version: '2.1', priority: 0.5 } }
+      ] }
+      match: { out: [ { ref: 'a' }, { ref: 'b' }, { ref: 'c' }, { ref: 'd' } ] }
+    }
+    {
+      in: { req: { name: 's' }, candidates: [
+        { ref: 'a', pos: 0, provides: { name: 's', version: '2.1', priority: 0.5 } }
+        { ref: 'b', pos: 1, provides: { name: 's', version: '2.1', priority: null } }
+        { ref: 'c', pos: 2, provides: { name: 's', version: '2.1', priority: 0 } }
+        { ref: 'd', pos: 3, provides: { name: 's', version: '2.1', priority: -0.5 } }
+      ] }
+      match: { out: [ { ref: 'd' }, { ref: 'b' }, { ref: 'c' }, { ref: 'a' } ] }
+    }
+    {
+      in: { req: { name: 's' }, candidates: [
+        { ref: 'a', pos: 0, provides: { name: 's', version: '2.1', priority: -0.5 } }
+        { ref: 'b', pos: 1, provides: { name: 's', version: '2.1', priority: 0 } }
+        { ref: 'c', pos: 2, provides: { name: 's', version: '2.1', priority: null } }
+        { ref: 'd', pos: 3, provides: { name: 's', version: '2.1', priority: 0.5 } }
+      ] }
+      match: { out: [ { ref: 'a' }, { ref: 'b' }, { ref: 'c' }, { ref: 'd' } ] }
+    }
+    {
+      in: { req: { name: 's' }, candidates: [
+        { ref: 'a', pos: 0, provides: { name: 's', version: '2.1', priority: '10' } }
+        { ref: 'b', pos: 1, provides: { name: 's', version: '2.1', priority: '9' } }
+      ] }
+      match: { out: [ { ref: 'a' }, { ref: 'b' } ] }
+    }
+    {
+      in: { req: { name: 's' }, candidates: [
+        { ref: 'a', pos: 0, provides: { name: 's', version: '2.1', priority: '9' } }
+        { ref: 'b', pos: 1, provides: { name: 's', version: '2.1', priority: '10' } }
+      ] }
+      match: { out: [ { ref: 'a' }, { ref: 'b' } ] }
+    }
   ]
 }
 

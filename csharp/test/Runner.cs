@@ -406,6 +406,138 @@ namespace Voxgig.Plugin.Test
             }
         }
 
+        // given is ref, pos and priority, three to a candidate. A priority
+        // of null is none given.
+        private static string Rank(params object[] given)
+        {
+            var candidates = new List<object>();
+            for (var i = 0; i < given.Length; i += 3)
+            {
+                var provides = Types.NewMap();
+                provides["name"] = "s";
+                if (null != given[i + 2])
+                {
+                    provides["priority"] = given[i + 2];
+                }
+                candidates.Add(Pairs("ref", given[i], "pos", (double)(int)given[i + 1],
+                    "provides", provides));
+            }
+            var refs = new List<string>();
+            foreach (var c in Capability.ResolveCapability(Pairs("name", "s"), candidates))
+            {
+                refs.Add((string)Types.Get(c, "ref"));
+            }
+            return string.Join(" ", refs);
+        }
+
+        // Every step-th priority is NaN, in a list long enough for any
+        // sort. The want is worked out here, NaN as 0 and then by place,
+        // and the mark is the same sum in every port.
+        private static string LongRank(int count, int step)
+        {
+            Func<int, int> key = i => 0 == i % step ? 0 : (i * 13) % 40 - 20;
+            var given = new List<object>();
+            var want = new List<int>();
+            for (var i = 0; i < count; i++)
+            {
+                given.Add("r" + i.ToString(CultureInfo.InvariantCulture));
+                given.Add(i);
+                given.Add(0 == i % step ? double.NaN : (double)key(i));
+                want.Add(i);
+            }
+            want.Sort((a, b) => key(a) != key(b) ? key(a).CompareTo(key(b)) : a.CompareTo(b));
+            var mark = 0;
+            for (var place = 0; place < count; place++)
+            {
+                mark += (place + 1) * want[place];
+            }
+            var refs = want.ConvertAll(i => "r" + i.ToString(CultureInfo.InvariantCulture));
+            return (Rank(given.ToArray()) == string.Join(" ", refs) ? "true " : "false ")
+                + mark.ToString(CultureInfo.InvariantCulture);
+        }
+
+        // A priority JSON cannot state, so the corpus holds none of these.
+        private static void Priorities()
+        {
+            var nan = double.NaN;
+            var inf = double.PositiveInfinity;
+            var huge = BigInteger.Pow(10, 400);
+
+            var cases = new List<(string Name, string Want, Func<string> Run)>
+            {
+                ("NaN then -1", "b a", () => Rank("a", 0, nan, "b", 1, -1.0)),
+                ("NaN then 1", "a b", () => Rank("a", 0, nan, "b", 1, 1.0)),
+                ("1 then NaN", "b a", () => Rank("a", 0, 1.0, "b", 1, nan)),
+                ("-1 then NaN", "a b", () => Rank("a", 0, -1.0, "b", 1, nan)),
+                ("NaN twice", "a b", () => Rank("b", 1, nan, "a", 0, nan)),
+                ("NaN and none", "a b", () => Rank("b", 1, nan, "a", 0, null)),
+                ("none and NaN", "a b", () => Rank("b", 1, null, "a", 0, nan)),
+                ("1, NaN, -1", "c b a", () => Rank("a", 0, 1.0, "b", 1, nan, "c", 2, -1.0)),
+                ("infinite then 1e308", "b a", () => Rank("a", 0, inf, "b", 1, 1e308)),
+                ("1e308 then infinite", "a b", () => Rank("a", 0, 1e308, "b", 1, inf)),
+                ("-1e308 then -infinite", "b a", () => Rank("a", 0, -1e308, "b", 1, -inf)),
+                ("-infinite then -1e308", "a b", () => Rank("a", 0, -inf, "b", 1, -1e308)),
+                ("infinite twice", "a b", () => Rank("b", 1, inf, "a", 0, inf)),
+                ("-infinite twice", "a b", () => Rank("b", 1, -inf, "a", 0, -inf)),
+                ("infinite then -infinite", "b a", () => Rank("a", 0, inf, "b", 1, -inf)),
+                ("-infinite then infinite", "a b", () => Rank("a", 0, -inf, "b", 1, inf)),
+                ("0 then -0", "a b", () => Rank("b", 1, -0.0, "a", 0, 0.0)),
+                ("-0 then 0", "a b", () => Rank("b", 1, 0.0, "a", 0, -0.0)),
+                ("-0 among fractions", "d b c a",
+                    () => Rank("a", 0, 0.5, "b", 1, -0.0, "c", 2, 0.0, "d", 3, -0.5)),
+                ("a float NaN", "c b a", () => Rank("a", 0, 1.0, "b", 1, float.NaN, "c", 2, -1.0)),
+                ("two that share a double", "a b",
+                    () => Rank("b", 1, 9007199254740992L, "a", 0, 9007199254740993L)),
+                ("two that share a double, the other way", "a b",
+                    () => Rank("b", 1, 9007199254740993L, "a", 0, 9007199254740992L)),
+                ("two ulongs that share a double", "a b",
+                    () => Rank("b", 1, 18446744073709551615UL, "a", 0, 18446744073709551614UL)),
+                ("the largest ulong, then 2^64", "a b",
+                    () => Rank("b", 1, 18446744073709551616.0, "a", 0, ulong.MaxValue)),
+                ("a decimal of a half", "c b a", () => Rank("a", 0, 1.0, "b", 1, 0.5m, "c", 2, null)),
+                ("a decimal below none", "b a", () => Rank("a", 0, null, "b", 1, -0.1m)),
+                ("the largest decimal, then 1e29", "a b",
+                    () => Rank("a", 0, decimal.MaxValue, "b", 1, 1e29)),
+                // No reader takes a BigInteger: it is no number, as a
+                // band of one is none.
+                ("a BigInteger", "d b c a",
+                    () => Rank("a", 0, 0.5, "b", 1, huge, "c", 2, 0.0, "d", 3, -0.5)),
+                ("text", "d b c a",
+                    () => Rank("a", 0, 0.5, "b", 1, "5", "c", 2, 0.0, "d", 3, -0.5)),
+                ("a boolean", "d b c a",
+                    () => Rank("a", 0, 0.5, "b", 1, true, "c", 2, 0.0, "d", 3, -0.5)),
+                ("96, every third NaN", "true 250013", () => LongRank(96, 3)),
+                ("40, every third NaN", "true 14902", () => LongRank(40, 3)),
+                ("128, every second NaN", "true 563670", () => LongRank(128, 2)),
+                ("200, every fifth NaN", "true 2007400", () => LongRank(200, 5)),
+            };
+            // C#'s own number types: the band reader takes each, and so
+            // does this.
+            foreach (var two in new object[]
+                { 2, 2L, 2f, (short)2, (ushort)2, (byte)2, (sbyte)2, 2u, 2ul, 2m, 2.0 })
+            {
+                cases.Add(("a " + two.GetType().Name + " of 2", "c b a",
+                    () => Rank("a", 0, 3.0, "b", 1, two, "c", 2, 1.0)));
+            }
+
+            foreach (var c in cases)
+            {
+                string got;
+                try
+                {
+                    got = c.Run();
+                }
+                catch (Exception e)
+                {
+                    got = "raised " + e.GetType().Name + ": " + e.Message;
+                }
+                if (c.Want != got)
+                {
+                    FAILURES.Add("priority: " + c.Name + ": got " + got + ", want " + c.Want);
+                }
+            }
+        }
+
         public static int Main(string[] args)
         {
             Func<object, object> parse = e => Refs.ParseRef(Types.Get(e, "in"));
@@ -513,6 +645,7 @@ namespace Voxgig.Plugin.Test
             HostBands();
             NanBands();
             NearestBands();
+            Priorities();
 
             // ---- coverage ---------------------------------------------
             //

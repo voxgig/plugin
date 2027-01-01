@@ -217,6 +217,7 @@ object Run {
         }
 
         nanBands(keep)
+        priorities()
 
         if (failures.isEmpty()) {
             println("kotlin: $ranEntries corpus entries across $ranSections sections, all pass")
@@ -301,6 +302,103 @@ object Run {
                 "raised ${e.javaClass.simpleName}: ${e.message}"
             }
             if (want != got) failures.add("nan band: $name: got $got, want $want")
+        }
+    }
+
+    // A priority JSON cannot state, so the corpus holds none of these.
+    private fun priorities() {
+        val nan = Double.NaN
+        val inf = Double.POSITIVE_INFINITY
+        val huge = java.math.BigInteger.TEN.pow(400)
+
+        fun rank(vararg given: List<Any?>): String = Capability.resolveCapability(
+            mapOf("name" to "s"),
+            given.map {
+                val provides = mutableMapOf<String, Any?>("name" to "s")
+                if (2 < it.size) provides["priority"] = it[2]
+                mapOf("ref" to it[0], "pos" to it[1], "provides" to provides)
+            }
+        ).joinToString(" ") { Types.get(it, "ref").toString() }
+
+        // Every step-th priority is NaN, in a list long enough for any sort.
+        // The want is worked out here, NaN as 0 and then by place, and the
+        // mark is the same sum in every port.
+        fun long(count: Int, step: Int): String {
+            fun key(i: Int): Int = if (0 == i % step) 0 else (i * 13) % 40 - 20
+            val want = (0 until count).sortedWith(compareBy<Int>({ key(it) }, { it }))
+            var mark = 0
+            for (place in 0 until count) mark += (place + 1) * want[place]
+            val given = (0 until count).map {
+                listOf("r$it", it, if (0 == it % step) nan else key(it).toDouble())
+            }
+            val same = rank(*given.toTypedArray()) == want.joinToString(" ") { "r$it" }
+            return "$same $mark"
+        }
+
+        val cases = mutableListOf<Triple<String, String, () -> String>>(
+            Triple("NaN then -1", "b a") { rank(listOf("a", 0, nan), listOf("b", 1, -1.0)) },
+            Triple("NaN then 1", "a b") { rank(listOf("a", 0, nan), listOf("b", 1, 1.0)) },
+            Triple("1 then NaN", "b a") { rank(listOf("a", 0, 1.0), listOf("b", 1, nan)) },
+            Triple("-1 then NaN", "a b") { rank(listOf("a", 0, -1.0), listOf("b", 1, nan)) },
+            Triple("NaN twice", "a b") { rank(listOf("b", 1, nan), listOf("a", 0, nan)) },
+            Triple("NaN and none", "a b") { rank(listOf("b", 1, nan), listOf("a", 0)) },
+            Triple("none and NaN", "a b") { rank(listOf("b", 1), listOf("a", 0, nan)) },
+            Triple("1, NaN, -1", "c b a") {
+                rank(listOf("a", 0, 1.0), listOf("b", 1, nan), listOf("c", 2, -1.0))
+            },
+            Triple("infinite then 1e308", "b a") { rank(listOf("a", 0, inf), listOf("b", 1, 1e308)) },
+            Triple("1e308 then infinite", "a b") { rank(listOf("a", 0, 1e308), listOf("b", 1, inf)) },
+            Triple("-1e308 then -infinite", "b a") { rank(listOf("a", 0, -1e308), listOf("b", 1, -inf)) },
+            Triple("-infinite then -1e308", "a b") { rank(listOf("a", 0, -inf), listOf("b", 1, -1e308)) },
+            Triple("infinite twice", "a b") { rank(listOf("b", 1, inf), listOf("a", 0, inf)) },
+            Triple("-infinite twice", "a b") { rank(listOf("b", 1, -inf), listOf("a", 0, -inf)) },
+            Triple("infinite then -infinite", "b a") { rank(listOf("a", 0, inf), listOf("b", 1, -inf)) },
+            Triple("-infinite then infinite", "a b") { rank(listOf("a", 0, -inf), listOf("b", 1, inf)) },
+            Triple("0 then -0", "a b") { rank(listOf("b", 1, -0.0), listOf("a", 0, 0.0)) },
+            Triple("-0 then 0", "a b") { rank(listOf("b", 1, 0.0), listOf("a", 0, -0.0)) },
+            Triple("-0 among fractions", "d b c a") {
+                rank(listOf("a", 0, 0.5), listOf("b", 1, -0.0), listOf("c", 2, 0.0), listOf("d", 3, -0.5))
+            },
+            Triple("two that share a double", "a b") {
+                rank(listOf("b", 1, 9007199254740992L), listOf("a", 0, 9007199254740993L))
+            },
+            Triple("two that share a double, the other way", "a b") {
+                rank(listOf("b", 1, 9007199254740993L), listOf("a", 0, 9007199254740992L))
+            },
+            Triple("a BigInteger past a double, twice", "a b") {
+                rank(listOf("b", 1, huge), listOf("a", 0, huge.pow(2)))
+            },
+            Triple("a BigInteger past a double, then 1e308", "b a") {
+                rank(listOf("a", 0, huge), listOf("b", 1, 1e308))
+            },
+            Triple("a BigDecimal of a half", "c b a") {
+                rank(listOf("a", 0, 1.0), listOf("b", 1, java.math.BigDecimal("0.5")), listOf("c", 2))
+            },
+            Triple("96, every third NaN", "true 250013") { long(96, 3) },
+            Triple("40, every third NaN", "true 14902") { long(40, 3) },
+            Triple("128, every second NaN", "true 563670") { long(128, 2) },
+            Triple("200, every fifth NaN", "true 2007400") { long(200, 5) }
+        )
+        // Kotlin's own number types: the band reader takes each, and so
+        // does this.
+        val twos: List<Any> = listOf(
+            2, 2L, 2f, 2.toShort(), 2.toByte(), java.math.BigDecimal("2"),
+            java.math.BigInteger.valueOf(2), java.util.concurrent.atomic.AtomicLong(2)
+        )
+        for (two in twos) {
+            cases.add(
+                Triple("a ${two.javaClass.simpleName} of 2", "c b a") {
+                    rank(listOf("a", 0, 3.0), listOf("b", 1, two), listOf("c", 2, 1.0))
+                }
+            )
+        }
+        for ((name, want, run) in cases) {
+            val got = try {
+                run()
+            } catch (e: Exception) {
+                "raised ${e.javaClass.simpleName}: ${e.message}"
+            }
+            if (want != got) failures.add("priority: $name: got $got, want $want")
         }
     }
 }

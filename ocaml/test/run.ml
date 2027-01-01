@@ -273,6 +273,94 @@ let nanbands (t : Corpus.tally) =
       ("host NaN, -1: provider", "A", nanhost third "provider");
       ("host NaN, -1: shadowed", "provider$b", nanhost third "shadowed") ]
 
+(* --- capability: a priority JSON cannot state ------------------------ *)
+
+(* (ref, pos, priority): no priority is none given. *)
+let prirank given =
+  let candidates = V.vlist () and req = V.vmap () in
+  List.iter
+    (fun (r, pos, priority) ->
+      let c = V.vmap () and provides = V.vmap () in
+      V.set provides "name" (V.vstr "s");
+      (match priority with
+       | Some n -> V.set provides "priority" (V.vnum n)
+       | None -> ());
+      V.set c "ref" (V.vstr r);
+      V.set c "pos" (V.vnum (float_of_int pos));
+      V.set c "provides" provides;
+      V.push candidates c)
+    given;
+  V.set req "name" (V.vstr "s");
+  String.concat " "
+    (List.map
+       (fun c -> V.as_str (V.get c "ref"))
+       (V.items (Capability.resolvecapability req candidates)))
+
+(* Every step-th priority is NaN, in a list long enough for any sort.
+   The want is worked out here, NaN as 0 and then by place, and the mark
+   is the same sum in every port. *)
+let prilong count step =
+  let key i = if 0 = i mod step then 0 else (i * 13) mod 40 - 20 in
+  let all = List.init count (fun i -> i) in
+  let want =
+    List.sort
+      (fun a b -> if key a <> key b then Int.compare (key a) (key b) else Int.compare a b)
+      all
+  in
+  let mark = snd (List.fold_left (fun (place, sum) pos -> (place + 1, sum + place * pos)) (1, 0) want) in
+  let given =
+    List.map
+      (fun i ->
+        (Printf.sprintf "r%d" i, i, Some (if 0 = i mod step then nan else float_of_int (key i))))
+      all
+  in
+  let refs = String.concat " " (List.map (Printf.sprintf "r%d") want) in
+  Printf.sprintf "%b %d" (String.equal (prirank given) refs) mark
+
+(* The corpus holds none of these. *)
+let priorities (t : Corpus.tally) =
+  let inf = infinity and n x = Some x in
+  List.iter
+    (fun (name, want, got) ->
+      if not (String.equal want got) then begin
+        t.Corpus.failures <- t.Corpus.failures + 1;
+        print_endline
+          (Printf.sprintf "priority: %s: got %s, want %s" name got want)
+      end)
+    [ ("NaN then -1", "b a", prirank [ ("a", 0, n nan); ("b", 1, n (-1.0)) ]);
+      ("NaN then 1", "a b", prirank [ ("a", 0, n nan); ("b", 1, n 1.0) ]);
+      ("1 then NaN", "b a", prirank [ ("a", 0, n 1.0); ("b", 1, n nan) ]);
+      ("-1 then NaN", "a b", prirank [ ("a", 0, n (-1.0)); ("b", 1, n nan) ]);
+      ("NaN twice", "a b", prirank [ ("b", 1, n nan); ("a", 0, n nan) ]);
+      ("NaN and none", "a b", prirank [ ("b", 1, n nan); ("a", 0, None) ]);
+      ("none and NaN", "a b", prirank [ ("b", 1, None); ("a", 0, n nan) ]);
+      ("1, NaN, -1", "c b a",
+       prirank [ ("a", 0, n 1.0); ("b", 1, n nan); ("c", 2, n (-1.0)) ]);
+      ("infinite then 1e308", "b a",
+       prirank [ ("a", 0, n inf); ("b", 1, n 1e308) ]);
+      ("1e308 then infinite", "a b",
+       prirank [ ("a", 0, n 1e308); ("b", 1, n inf) ]);
+      ("-1e308 then -infinite", "b a",
+       prirank [ ("a", 0, n (-1e308)); ("b", 1, n neg_infinity) ]);
+      ("-infinite then -1e308", "a b",
+       prirank [ ("a", 0, n neg_infinity); ("b", 1, n (-1e308)) ]);
+      ("infinite twice", "a b", prirank [ ("b", 1, n inf); ("a", 0, n inf) ]);
+      ("-infinite twice", "a b",
+       prirank [ ("b", 1, n neg_infinity); ("a", 0, n neg_infinity) ]);
+      ("infinite then -infinite", "b a",
+       prirank [ ("a", 0, n inf); ("b", 1, n neg_infinity) ]);
+      ("-infinite then infinite", "a b",
+       prirank [ ("a", 0, n neg_infinity); ("b", 1, n inf) ]);
+      ("0 then -0", "a b", prirank [ ("b", 1, n (-0.0)); ("a", 0, n 0.0) ]);
+      ("-0 then 0", "a b", prirank [ ("b", 1, n 0.0); ("a", 0, n (-0.0)) ]);
+      ("-0 among fractions", "d b c a",
+       prirank
+         [ ("a", 0, n 0.5); ("b", 1, n (-0.0)); ("c", 2, n 0.0); ("d", 3, n (-0.5)) ]);
+      ("96, every third NaN", "true 250013", prilong 96 3);
+      ("40, every third NaN", "true 14902", prilong 40 3);
+      ("128, every second NaN", "true 563670", prilong 128 2);
+      ("200, every fifth NaN", "true 2007400", prilong 200 5) ]
+
 let () =
   let t = { Corpus.entries = 0; failures = 0 } in
 
@@ -289,6 +377,7 @@ let () =
 
   coverage t;
   nanbands t;
+  priorities t;
 
   if 0 = t.Corpus.entries then begin
     print_endline "ocaml: no corpus entries ran";

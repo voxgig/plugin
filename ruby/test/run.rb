@@ -224,6 +224,68 @@ third = { 'a' => nan, 'b' => -1 }
   FAILURES << "nan band: #{name}: got #{got}, want #{want}" unless want == got
 end
 
+# A priority JSON cannot state, so the corpus holds none of these.
+rank = lambda do |*given|
+  VoxgigPlugin.resolve_capability({ 'name' => 's' }, given.map do |ref, pos, *priority|
+    provides = { 'name' => 's' }
+    provides['priority'] = priority[0] unless priority.empty?
+    { 'ref' => ref, 'pos' => pos, 'provides' => provides }
+  end).map { |c| c['ref'] }.join(' ')
+end
+
+# Every step-th priority is NaN, in a list long enough for any sort. The
+# want is worked out here, NaN as 0 and then by place, and the mark is the
+# same sum in every port.
+long_rank = lambda do |count, step|
+  keys = (0...count).map { |i| [(i % step).zero? ? 0 : (i * 13) % 40 - 20, i] }
+  given = keys.map { |key, i| ["r#{i}", i, (i % step).zero? ? nan : key] }
+  want = keys.sort.map { |_, i| i }
+  mark = want.each_with_index.sum { |pos, place| (place + 1) * pos }
+  "#{rank.call(*given) == want.map { |pos| "r#{pos}" }.join(' ')} #{mark}"
+end
+
+inf = Float::INFINITY
+
+[
+  ['NaN then -1', 'b a', -> { rank.call(['a', 0, nan], ['b', 1, -1]) }],
+  ['NaN then 1', 'a b', -> { rank.call(['a', 0, nan], ['b', 1, 1]) }],
+  ['1 then NaN', 'b a', -> { rank.call(['a', 0, 1], ['b', 1, nan]) }],
+  ['-1 then NaN', 'a b', -> { rank.call(['a', 0, -1], ['b', 1, nan]) }],
+  ['NaN twice', 'a b', -> { rank.call(['b', 1, nan], ['a', 0, nan]) }],
+  ['NaN and none', 'a b', -> { rank.call(['b', 1, nan], ['a', 0]) }],
+  ['none and NaN', 'a b', -> { rank.call(['b', 1], ['a', 0, nan]) }],
+  ['1, NaN, -1', 'c b a', -> { rank.call(['a', 0, 1], ['b', 1, nan], ['c', 2, -1]) }],
+  ['infinite then 1e308', 'b a', -> { rank.call(['a', 0, inf], ['b', 1, 1e308]) }],
+  ['1e308 then infinite', 'a b', -> { rank.call(['a', 0, 1e308], ['b', 1, inf]) }],
+  ['-1e308 then -infinite', 'b a', -> { rank.call(['a', 0, -1e308], ['b', 1, -inf]) }],
+  ['-infinite then -1e308', 'a b', -> { rank.call(['a', 0, -inf], ['b', 1, -1e308]) }],
+  ['infinite twice', 'a b', -> { rank.call(['b', 1, inf], ['a', 0, inf]) }],
+  ['-infinite twice', 'a b', -> { rank.call(['b', 1, -inf], ['a', 0, -inf]) }],
+  ['infinite then -infinite', 'b a', -> { rank.call(['a', 0, inf], ['b', 1, -inf]) }],
+  ['-infinite then infinite', 'a b', -> { rank.call(['a', 0, -inf], ['b', 1, inf]) }],
+  ['0 then -0', 'a b', -> { rank.call(['b', 1, -0.0], ['a', 0, 0]) }],
+  ['-0 then 0', 'a b', -> { rank.call(['b', 1, 0], ['a', 0, -0.0]) }],
+  ['-0 among fractions', 'd b c a',
+   -> { rank.call(['a', 0, 0.5], ['b', 1, -0.0], ['c', 2, 0], ['d', 3, -0.5]) }],
+  # Ruby's own whole numbers, of any size.
+  ['two that share a double', 'a b', -> { rank.call(['b', 1, 2**53], ['a', 0, 2**53 + 1]) }],
+  ['two that share a double, the other way', 'a b', -> { rank.call(['b', 1, 2**53 + 1], ['a', 0, 2**53]) }],
+  ['past a double, twice', 'a b', -> { rank.call(['b', 1, 10**400], ['a', 0, 10**401]) }],
+  ['past a double, then 1e308', 'b a', -> { rank.call(['a', 0, 10**400], ['b', 1, 1e308]) }],
+  ['below every double, then -1e308', 'b a', -> { rank.call(['a', 0, -1e308], ['b', 1, -10**400]) }],
+  ['96, every third NaN', 'true 250013', -> { long_rank.call(96, 3) }],
+  ['40, every third NaN', 'true 14902', -> { long_rank.call(40, 3) }],
+  ['128, every second NaN', 'true 563670', -> { long_rank.call(128, 2) }],
+  ['200, every fifth NaN', 'true 2007400', -> { long_rank.call(200, 5) }]
+].each do |name, want, run|
+  got = begin
+    run.call
+  rescue StandardError => e
+    "raised #{e.class}: #{e.message}"
+  end
+  FAILURES << "priority: #{name}: got #{got}, want #{want}" unless want == got
+end
+
 # ---- report ---------------------------------------------------------
 
 if FAILURES.empty?

@@ -30,7 +30,7 @@ defmodule Run do
         run_section(spec, name, subjects, failures, entries)
       end)
 
-    failures = failures ++ coverage(spec, entries) ++ native() ++ surrogates() ++ pastrange() ++ pastbands() ++ nearest()
+    failures = failures ++ coverage(spec, entries) ++ native() ++ surrogates() ++ pastrange() ++ pastbands() ++ nearest() ++ priorities()
     report(failures, entries, length(sections()))
   end
 
@@ -321,6 +321,70 @@ defmodule Run do
     exponent = shift + 52 + 1023 + if(carried, do: 1, else: 0)
     <<double::float>> = <<0::1, exponent::11, fraction::52>>
     double
+  end
+
+  # A priority JSON cannot state, so the corpus holds none of these. No
+  # BEAM float is NaN or infinite, so an atom stands where another port
+  # has a NaN: it is no number either, and reads as 0.
+  defp priorities do
+    huge = Integer.pow(10, 400)
+    vast = Integer.pow(10, 401)
+    whole = 9_007_199_254_740_992
+
+    cases = [
+      {"an atom then -1", "b a", [{"a", 0, :nan}, {"b", 1, -1}]},
+      {"an atom then 1", "a b", [{"a", 0, :nan}, {"b", 1, 1}]},
+      {"1 then an atom", "b a", [{"a", 0, 1}, {"b", 1, :nan}]},
+      {"an atom twice", "a b", [{"b", 1, :nan}, {"a", 0, :high}]},
+      {"an atom and none", "a b", [{"b", 1, :nan}, {"a", 0}]},
+      {"1, an atom, -1", "c b a", [{"a", 0, 1}, {"b", 1, :nan}, {"c", 2, -1}]},
+      {"a tuple among fractions", "d b c a", [{"a", 0, 0.5}, {"b", 1, {5}}, {"c", 2, 0}, {"d", 3, -0.5}]},
+      {"0 then -0", "a b", [{"b", 1, -0.0}, {"a", 0, 0}]},
+      {"-0 then 0", "a b", [{"b", 1, 0}, {"a", 0, -0.0}]},
+      {"-0 among fractions", "d b c a", [{"a", 0, 0.5}, {"b", 1, -0.0}, {"c", 2, 0}, {"d", 3, -0.5}]},
+      {"two that share a double", "a b", [{"b", 1, whole}, {"a", 0, whole + 1}]},
+      {"two that share a double, the other way", "a b", [{"b", 1, whole + 1}, {"a", 0, whole}]},
+      {"past a double, twice", "a b", [{"b", 1, huge}, {"a", 0, vast}]},
+      {"below every double, twice", "a b", [{"b", 1, -vast}, {"a", 0, -huge}]},
+      {"past a double, then the greatest", "b a", [{"a", 0, huge}, {"b", 1, 1.7976931348623157e308}]},
+      {"the least double, then below every one", "b a", [{"a", 0, -1.7976931348623157e308}, {"b", 1, -huge}]}
+    ]
+
+    longs = [{96, 3, 250_013}, {40, 3, 14_902}, {128, 2, 563_670}, {200, 5, 2_007_400}]
+
+    pairs =
+      for {name, want, given} <- cases, got = ranked(given), want != got do
+        "priority: #{name}: got #{got}, want #{want}"
+      end
+
+    lists =
+      for {count, step, mark} <- longs, got = longrank(count, step), {true, mark} != got do
+        "priority: #{count}, none at every #{step}: got #{inspect(got)}, want #{inspect({true, mark})}"
+      end
+
+    pairs ++ lists
+  end
+
+  defp ranked(given) do
+    candidates =
+      Enum.map(given, fn
+        {ref, pos} -> %{"ref" => ref, "pos" => pos, "provides" => %{"name" => "s"}}
+        {ref, pos, priority} -> %{"ref" => ref, "pos" => pos, "provides" => %{"name" => "s", "priority" => priority}}
+      end)
+
+    Capability.resolve_capability(%{"name" => "s"}, candidates) |> Enum.map_join(" ", & &1["ref"])
+  rescue
+    error -> "raised #{inspect(error)}"
+  end
+
+  # The want is worked out here, what is no number as 0 and then by place,
+  # and the mark is the same sum in every port.
+  defp longrank(count, step) do
+    keys = for i <- 0..(count - 1), do: {if(0 == rem(i, step), do: 0, else: rem(i * 13, 40) - 20), i}
+    given = for {key, i} <- keys, do: {"r#{i}", i, if(0 == rem(i, step), do: :nan, else: key)}
+    want = keys |> Enum.sort() |> Enum.map(&elem(&1, 1))
+    mark = want |> Enum.with_index(1) |> Enum.map(fn {pos, place} -> place * pos end) |> Enum.sum()
+    {ranked(given) == Enum.map_join(want, " ", &"r#{&1}"), mark}
   end
 
   defp add(list, true, message), do: list ++ [message]

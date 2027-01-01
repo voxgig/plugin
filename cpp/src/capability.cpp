@@ -4,6 +4,7 @@
 
 #include <algorithm>
 
+#include "order.hpp"
 #include "version.hpp"
 
 namespace plugin {
@@ -88,8 +89,9 @@ static bool better(const V& a, const V& b) {
     if (0 != c) return 0 > c;
   }
 
-  double apri = isnum(get(ap, "priority")) ? asnum(get(ap, "priority")) : 0.0;
-  double bpri = isnum(get(bp, "priority")) ? asnum(get(bp, "priority")) : 0.0;
+  /* Read as a band is: what is no number is none given. */
+  double apri = orderband(get(ap, "priority"));
+  double bpri = orderband(get(bp, "priority"));
   if (apri != bpri) return apri < bpri;      /* LOWEST priority first */
 
   return asnum(get(a, "pos")) < asnum(get(b, "pos"));

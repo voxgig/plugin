@@ -57,6 +57,10 @@ read as `JSON.parse` reads its text: one past a double's range is
 infinite, and text that is no JSON number is no number. A `*big.Int` or
 a `*big.Float` is no number.
 
+A provider's `Priority` is a `*float64`, as an order block's `Band` is:
+nil is none given. A priority that is no number in a document decodes
+to nil and not to an error.
+
 ## Two things this port does differently, on purpose
 
 **Errors are returned, not raised.** Every fallible function returns

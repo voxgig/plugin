@@ -11,6 +11,7 @@ remains.
 
 import functools
 
+from .order import bandof
 from .version import satisfiesq
 
 
@@ -47,10 +48,11 @@ def rank(a, b):
         found = compare(bv, av)          # highest version FIRST
         if 0 != found:
             return found
-    api = ap.get('priority') or 0
-    bpi = bp.get('priority') or 0
+    # Read as a band is: what is no number is none given.
+    api = bandof(ap.get('priority'))
+    bpi = bandof(bp.get('priority'))
     if api != bpi:
-        return api - bpi                 # lowest priority first
+        return -1 if api < bpi else 1    # lowest priority first
     return (a.get('pos') or 0) - (b.get('pos') or 0)
 
 

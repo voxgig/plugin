@@ -25,7 +25,8 @@ document order; the rest are latent, and latent is not the same as safe.
 **Every number is a `double`.** Never put an `int` or a `long` into the
 value model: `1.Equals(1.0)` is false and the failure reads like a logic
 bug three functions away. `Types.AsInt` is the *reader* for the place that
-needs an integer (a `$MERGE: {deep: n}`). A band is the exception:
+needs an integer (a `$MERGE: {deep: n}`). A band is the exception, and a
+capability's priority with it:
 `Types.BandOf` takes any of C#'s number types, because a host builds its
 document from them and an `int` band read as 0 orders wrongly without a
 word. NaN is the one number it reads as 0: it has no place in a sort, and

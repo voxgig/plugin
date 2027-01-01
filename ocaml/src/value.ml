@@ -90,6 +90,10 @@ let as_str = function Str s -> s | _ -> ""
 let as_num = function Num n -> n | _ -> 0.0
 let as_bool = function Bool b -> b | _ -> false
 
+(* A band or a priority: what is no number is none given, and so is
+   NaN, which has no place in a sort. *)
+let as_band = function Num n when not (Float.is_nan n) -> n | _ -> 0.0
+
 (* Keys in INSERTION order. *)
 let keys = function Map m -> List.map fst !m | _ -> []
 

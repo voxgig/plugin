@@ -247,6 +247,139 @@ public final class Runner {
     }
   }
 
+  // given is ref, pos and priority, three to a candidate. A priority of
+  // null is none given.
+  private static String rank(Object... given) {
+    List<Object> candidates = new ArrayList<>();
+    for (int i = 0; i < given.length; i += 3) {
+      Map<String, Object> provides = pairs("name", "s");
+      if (null != given[i + 2]) {
+        provides.put("priority", given[i + 2]);
+      }
+      candidates.add(pairs("ref", given[i], "pos", ((Integer) given[i + 1]).doubleValue(), "provides", provides));
+    }
+    List<String> refs = new ArrayList<>();
+    for (Object c : Plugin.resolveCapability(pairs("name", "s"), candidates)) {
+      refs.add(String.valueOf(Types.get(c, "ref")));
+    }
+    return String.join(" ", refs);
+  }
+
+  // Every step-th priority is NaN, in a list long enough for any sort. The
+  // want is worked out here, NaN as 0 and then by place, and the mark is
+  // the same sum in every port.
+  private static String longrank(int count, int step) {
+    Object[] given = new Object[count * 3];
+    List<Integer> want = new ArrayList<>();
+    for (int i = 0; i < count; i++) {
+      given[3 * i] = "r" + i;
+      given[3 * i + 1] = i;
+      given[3 * i + 2] = 0 == i % step ? Double.NaN : (double) ((i * 13) % 40 - 20);
+      want.add(i);
+    }
+    Comparator<Integer> key = Comparator.comparingInt(i -> 0 == i % step ? 0 : (i * 13) % 40 - 20);
+    want.sort(key.thenComparing(i -> i));
+    List<String> refs = new ArrayList<>();
+    int mark = 0;
+    for (int place = 0; place < count; place++) {
+      refs.add("r" + want.get(place));
+      mark += (place + 1) * want.get(place);
+    }
+    return rank(given).equals(String.join(" ", refs)) + " " + mark;
+  }
+
+  // A priority JSON cannot state, so the corpus holds none of these.
+  private static void priorities() {
+    double nan = Double.NaN;
+    double inf = Double.POSITIVE_INFINITY;
+    java.math.BigInteger huge = java.math.BigInteger.TEN.pow(400);
+    Map<String, java.util.function.Supplier<String>> cases = new LinkedHashMap<>();
+    Map<String, String> want = new LinkedHashMap<>();
+
+    cases.put("NaN then -1", () -> rank("a", 0, nan, "b", 1, -1.0));
+    want.put("NaN then -1", "b a");
+    cases.put("NaN then 1", () -> rank("a", 0, nan, "b", 1, 1.0));
+    want.put("NaN then 1", "a b");
+    cases.put("1 then NaN", () -> rank("a", 0, 1.0, "b", 1, nan));
+    want.put("1 then NaN", "b a");
+    cases.put("-1 then NaN", () -> rank("a", 0, -1.0, "b", 1, nan));
+    want.put("-1 then NaN", "a b");
+    cases.put("NaN twice", () -> rank("b", 1, nan, "a", 0, nan));
+    want.put("NaN twice", "a b");
+    cases.put("NaN and none", () -> rank("b", 1, nan, "a", 0, null));
+    want.put("NaN and none", "a b");
+    cases.put("none and NaN", () -> rank("b", 1, null, "a", 0, nan));
+    want.put("none and NaN", "a b");
+    cases.put("1, NaN, -1", () -> rank("a", 0, 1.0, "b", 1, nan, "c", 2, -1.0));
+    want.put("1, NaN, -1", "c b a");
+    cases.put("infinite then 1e308", () -> rank("a", 0, inf, "b", 1, 1e308));
+    want.put("infinite then 1e308", "b a");
+    cases.put("1e308 then infinite", () -> rank("a", 0, 1e308, "b", 1, inf));
+    want.put("1e308 then infinite", "a b");
+    cases.put("-1e308 then -infinite", () -> rank("a", 0, -1e308, "b", 1, -inf));
+    want.put("-1e308 then -infinite", "b a");
+    cases.put("-infinite then -1e308", () -> rank("a", 0, -inf, "b", 1, -1e308));
+    want.put("-infinite then -1e308", "a b");
+    cases.put("infinite twice", () -> rank("b", 1, inf, "a", 0, inf));
+    want.put("infinite twice", "a b");
+    cases.put("-infinite twice", () -> rank("b", 1, -inf, "a", 0, -inf));
+    want.put("-infinite twice", "a b");
+    cases.put("infinite then -infinite", () -> rank("a", 0, inf, "b", 1, -inf));
+    want.put("infinite then -infinite", "b a");
+    cases.put("-infinite then infinite", () -> rank("a", 0, -inf, "b", 1, inf));
+    want.put("-infinite then infinite", "a b");
+    cases.put("0 then -0", () -> rank("b", 1, -0.0, "a", 0, 0.0));
+    want.put("0 then -0", "a b");
+    cases.put("-0 then 0", () -> rank("b", 1, 0.0, "a", 0, -0.0));
+    want.put("-0 then 0", "a b");
+    cases.put("-0 among fractions", () -> rank("a", 0, 0.5, "b", 1, -0.0, "c", 2, 0.0, "d", 3, -0.5));
+    want.put("-0 among fractions", "d b c a");
+
+    // Java's own number types: the band reader takes each, and so does this.
+    Object[] twos = {
+      2, 2L, 2f, (short) 2, (byte) 2, new java.math.BigDecimal("2"), java.math.BigInteger.TWO,
+      new java.util.concurrent.atomic.AtomicInteger(2), new java.util.concurrent.atomic.AtomicLong(2L),
+    };
+    for (Object two : twos) {
+      String type = two.getClass().getSimpleName();
+      cases.put("a " + type + " of 2", () -> rank("a", 0, 3.0, "b", 1, two, "c", 2, 1.0));
+      want.put("a " + type + " of 2", "c b a");
+    }
+    cases.put("two that share a double", () -> rank("b", 1, 9007199254740992L, "a", 0, 9007199254740993L));
+    want.put("two that share a double", "a b");
+    cases.put(
+        "two that share a double, the other way",
+        () -> rank("b", 1, 9007199254740993L, "a", 0, 9007199254740992L));
+    want.put("two that share a double, the other way", "a b");
+    cases.put("a BigInteger past a double, twice", () -> rank("b", 1, huge, "a", 0, huge.pow(2)));
+    want.put("a BigInteger past a double, twice", "a b");
+    cases.put("a BigInteger past a double, then 1e308", () -> rank("a", 0, huge, "b", 1, 1e308));
+    want.put("a BigInteger past a double, then 1e308", "b a");
+    cases.put("a BigDecimal of a half", () -> rank("a", 0, 1.0, "b", 1, new java.math.BigDecimal("0.5"), "c", 2, null));
+    want.put("a BigDecimal of a half", "c b a");
+
+    cases.put("96, every third NaN", () -> longrank(96, 3));
+    want.put("96, every third NaN", "true 250013");
+    cases.put("40, every third NaN", () -> longrank(40, 3));
+    want.put("40, every third NaN", "true 14902");
+    cases.put("128, every second NaN", () -> longrank(128, 2));
+    want.put("128, every second NaN", "true 563670");
+    cases.put("200, every fifth NaN", () -> longrank(200, 5));
+    want.put("200, every fifth NaN", "true 2007400");
+
+    for (Map.Entry<String, java.util.function.Supplier<String>> c : cases.entrySet()) {
+      String got;
+      try {
+        got = c.getValue().get();
+      } catch (RuntimeException e) {
+        got = "raised " + e.getClass().getSimpleName() + ": " + e.getMessage();
+      }
+      if (!want.get(c.getKey()).equals(got)) {
+        FAILURES.add("priority: " + c.getKey() + ": got " + got + ", want " + want.get(c.getKey()));
+      }
+    }
+  }
+
   public static void main(String[] args) {
     Function<Object, Object> parse = e -> Refs.parseRef(Types.get(e, "in"));
     Function<Object, Object> format =
@@ -363,6 +496,7 @@ public final class Runner {
 
     hostbands();
     nanbands();
+    priorities();
 
     // ---- coverage ----------------------------------------------------
     //

@@ -30,6 +30,7 @@ a depth. Do not "helpfully" coerce. A band is read with `as_num`, by the
 same rule: any `Num`, and nothing else. NaN is the one `Num` that is no
 band: `order::band_of` reads it as 0, for the order, the host's stamp and
 the provider pick alike, as a sort can panic on a long list that holds one.
+A capability's priority is read the same way.
 
 **No crate may be added.** `[dependencies]` is empty and §16 says it stays
 empty. If something needs JSON, it is in `value.rs`; if something needs a
@@ -68,7 +69,7 @@ Three mutations survive, and none is a licence to relax the code:
   `Rc<RefCell<_>>` so the registry, the `Inst` a callback holds, and any
   closure that captured it all see one set of values.
 - The driver's probe closures capture the `Inst` that owns them — an `Rc`
-  cycle that is never collected. Deliberate, bounded (639 entries and the
+  cycle that is never collected. Deliberate, bounded (669 entries and the
   process exits), and said out loud in `tests/support/driver.rs`.
 - `make build` is a real compile, so a type error in a file no test
   exercises still fails.

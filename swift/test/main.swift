@@ -250,6 +250,74 @@ for (name, want, run) in nanCases {
     }
 }
 
+// A priority JSON cannot state, so the corpus holds none of these.
+func rank(_ given: [(String, Int, Double?)]) -> String {
+    let candidates = given.map { (one: (String, Int, Double?)) -> Value in
+        var provides: [String: Value] = ["name": .str("s")]
+        if let priority = one.2 {
+            provides["priority"] = .num(priority)
+        }
+        return .map(["ref": .str(one.0), "pos": .num(Double(one.1)), "provides": .map(provides)])
+    }
+    return Capability.resolveCapability(.map(["name": .str("s")]), .list(candidates))
+        .map { (one: Value) -> String in
+            if case .str(let ref) = one.at("ref") { return ref }
+            return "?"
+        }.joined(separator: " ")
+}
+
+// Every step-th priority is NaN, in a list long enough for any sort. The
+// want is worked out here, NaN as 0 and then by place, and the mark is the
+// same sum in every port.
+func longRank(_ count: Int, _ step: Int) -> String {
+    func key(_ i: Int) -> Int { return 0 == i % step ? 0 : (i * 13) % 40 - 20 }
+    let want = (0..<count).sorted { a, b in key(a) != key(b) ? key(a) < key(b) : a < b }
+    var mark = 0
+    for place in 0..<count {
+        mark += (place + 1) * want[place]
+    }
+    let given = (0..<count).map { (i: Int) -> (String, Int, Double?) in
+        ("r\(i)", i, 0 == i % step ? Double.nan : Double(key(i)))
+    }
+    let same = rank(given) == want.map { "r\($0)" }.joined(separator: " ")
+    return "\(same) \(mark)"
+}
+
+let inf = Double.infinity
+let minusZero = -0.0
+let priorityCases: [(String, String, () -> String)] = [
+    ("NaN then -1", "b a", { rank([("a", 0, nan), ("b", 1, -1)]) }),
+    ("NaN then 1", "a b", { rank([("a", 0, nan), ("b", 1, 1)]) }),
+    ("1 then NaN", "b a", { rank([("a", 0, 1), ("b", 1, nan)]) }),
+    ("-1 then NaN", "a b", { rank([("a", 0, -1), ("b", 1, nan)]) }),
+    ("NaN twice", "a b", { rank([("b", 1, nan), ("a", 0, nan)]) }),
+    ("NaN and none", "a b", { rank([("b", 1, nan), ("a", 0, nil)]) }),
+    ("none and NaN", "a b", { rank([("b", 1, nil), ("a", 0, nan)]) }),
+    ("1, NaN, -1", "c b a", { rank([("a", 0, 1), ("b", 1, nan), ("c", 2, -1)]) }),
+    ("infinite then 1e308", "b a", { rank([("a", 0, inf), ("b", 1, 1e308)]) }),
+    ("1e308 then infinite", "a b", { rank([("a", 0, 1e308), ("b", 1, inf)]) }),
+    ("-1e308 then -infinite", "b a", { rank([("a", 0, -1e308), ("b", 1, -inf)]) }),
+    ("-infinite then -1e308", "a b", { rank([("a", 0, -inf), ("b", 1, -1e308)]) }),
+    ("infinite twice", "a b", { rank([("b", 1, inf), ("a", 0, inf)]) }),
+    ("-infinite twice", "a b", { rank([("b", 1, -inf), ("a", 0, -inf)]) }),
+    ("infinite then -infinite", "b a", { rank([("a", 0, inf), ("b", 1, -inf)]) }),
+    ("-infinite then infinite", "a b", { rank([("a", 0, -inf), ("b", 1, inf)]) }),
+    ("0 then -0", "a b", { rank([("b", 1, minusZero), ("a", 0, 0)]) }),
+    ("-0 then 0", "a b", { rank([("b", 1, 0), ("a", 0, minusZero)]) }),
+    ("-0 among fractions", "d b c a",
+     { rank([("a", 0, 0.5), ("b", 1, minusZero), ("c", 2, 0), ("d", 3, -0.5)]) }),
+    ("96, every third NaN", "true 250013", { longRank(96, 3) }),
+    ("40, every third NaN", "true 14902", { longRank(40, 3) }),
+    ("128, every second NaN", "true 563670", { longRank(128, 2) }),
+    ("200, every fifth NaN", "true 2007400", { longRank(200, 5) }),
+]
+for (name, want, run) in priorityCases {
+    let got = run()
+    if want != got {
+        failures.append("priority: \(name): got \(got), want \(want)")
+    }
+}
+
 // EVERY CORPUS SECTION IS RUN. The per-section dispatch already fails on a
 // GROUP with no subject; this closes the level above, because a whole SECTION
 // the runner never mentions is a section silently not run.

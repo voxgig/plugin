@@ -240,6 +240,85 @@ for my $section (@DRIVER_SECTIONS) {
     }
 }
 
+# A priority JSON cannot state, so the corpus holds none of these.
+{
+    my $inf = 9**9**9;
+    my $nan = $inf - $inf;
+    my $negzero = -1 / $inf;
+
+    my $rank = sub {
+        return join ' ', map { $_->{ref} } @{ resolve_capability({ name => 's' }, [ map {
+            my ($ref, $pos, @priority) = @$_;
+            { ref => $ref, pos => $pos,
+              provides => { name => 's', (@priority ? (priority => $priority[0]) : ()) } }
+        } @_ ]) };
+    };
+
+    # Every step-th priority is NaN, in a list long enough for any sort.
+    # The want is worked out here, NaN as 0 and then by place, and the
+    # mark is the same sum in every port.
+    my $long = sub {
+        my ($count, $step) = @_;
+        my (@given, @keys);
+        for my $i (0 .. $count - 1) {
+            my $key = ($i * 13) % 40 - 20;
+            push @given, ["r$i", $i, 0 == $i % $step ? $nan : $key];
+            push @keys, [0 == $i % $step ? 0 : $key, $i];
+        }
+        my @want = map { $_->[1] } sort { $a->[0] <=> $b->[0] || $a->[1] <=> $b->[1] } @keys;
+        my $mark = 0;
+        $mark += ($_ + 1) * $want[$_] for 0 .. $#want;
+        my $same = $rank->(@given) eq join ' ', map { "r$_" } @want;
+        return ($same ? 'true' : 'false') . " $mark";
+    };
+
+    # A number a host made is still one once it has been printed.
+    my $printed = 2;
+    my $text = "$printed";
+
+    for my $case (
+        ['NaN then -1', 'b a', sub { $rank->(['a', 0, $nan], ['b', 1, -1]) }],
+        ['NaN then 1', 'a b', sub { $rank->(['a', 0, $nan], ['b', 1, 1]) }],
+        ['1 then NaN', 'b a', sub { $rank->(['a', 0, 1], ['b', 1, $nan]) }],
+        ['-1 then NaN', 'a b', sub { $rank->(['a', 0, -1], ['b', 1, $nan]) }],
+        ['NaN twice', 'a b', sub { $rank->(['b', 1, $nan], ['a', 0, $nan]) }],
+        ['NaN and none', 'a b', sub { $rank->(['b', 1, $nan], ['a', 0]) }],
+        ['none and NaN', 'a b', sub { $rank->(['b', 1], ['a', 0, $nan]) }],
+        ['1, NaN, -1', 'c b a', sub { $rank->(['a', 0, 1], ['b', 1, $nan], ['c', 2, -1]) }],
+        ['infinite then 1e308', 'b a', sub { $rank->(['a', 0, $inf], ['b', 1, 1e308]) }],
+        ['1e308 then infinite', 'a b', sub { $rank->(['a', 0, 1e308], ['b', 1, $inf]) }],
+        ['-1e308 then -infinite', 'b a', sub { $rank->(['a', 0, -1e308], ['b', 1, -$inf]) }],
+        ['-infinite then -1e308', 'a b', sub { $rank->(['a', 0, -$inf], ['b', 1, -1e308]) }],
+        ['infinite twice', 'a b', sub { $rank->(['b', 1, $inf], ['a', 0, $inf]) }],
+        ['-infinite twice', 'a b', sub { $rank->(['b', 1, -$inf], ['a', 0, -$inf]) }],
+        ['infinite then -infinite', 'b a', sub { $rank->(['a', 0, $inf], ['b', 1, -$inf]) }],
+        ['-infinite then infinite', 'a b', sub { $rank->(['a', 0, -$inf], ['b', 1, $inf]) }],
+        ['0 then -0', 'a b', sub { $rank->(['b', 1, $negzero], ['a', 0, 0]) }],
+        ['-0 then 0', 'a b', sub { $rank->(['b', 1, 0], ['a', 0, $negzero]) }],
+        ['-0 among fractions', 'd b c a',
+         sub { $rank->(['a', 0, 0.5], ['b', 1, $negzero], ['c', 2, 0], ['d', 3, -0.5]) }],
+        # Perl's own whole numbers.
+        ['two that share a double', 'a b',
+         sub { $rank->(['b', 1, 9007199254740992], ['a', 0, 9007199254740993]) }],
+        ['two that share a double, the other way', 'a b',
+         sub { $rank->(['b', 1, 9007199254740993], ['a', 0, 9007199254740992]) }],
+        ['the largest whole number, then 2^64', 'a b',
+         sub { $rank->(['b', 1, 18446744073709551616.0], ['a', 0, 18446744073709551615]) }],
+        ['once printed', 'b a', sub { $rank->(['a', 0, $printed], ['b', 1, 1]) }],
+        ['96, every third NaN', 'true 250013', sub { $long->(96, 3) }],
+        ['40, every third NaN', 'true 14902', sub { $long->(40, 3) }],
+        ['128, every second NaN', 'true 563670', sub { $long->(128, 2) }],
+        ['200, every fifth NaN', 'true 2007400', sub { $long->(200, 5) }],
+    ) {
+        my ($name, $want, $run) = @$case;
+        my $got = eval { $run->() };
+        if (!defined $got) {
+            ($got = "raised $@") =~ s/ at .*//s;
+        }
+        push @FAILURES, "priority: $name: got $got, want $want" if $want ne $got;
+    }
+}
+
 # ---- coverage -------------------------------------------------------
 #
 # EVERY CORPUS SECTION IS RUN. The per-section dispatch already fails on a

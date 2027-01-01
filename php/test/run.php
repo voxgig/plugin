@@ -331,6 +331,89 @@ foreach ([
     }
 }
 
+// A priority JSON cannot state, so the corpus holds none of these.
+$rank = static function (array ...$given): string {
+    $candidates = [];
+    foreach ($given as $one) {
+        $provides = ['name' => 's'];
+        if (2 < count($one)) {
+            $provides['priority'] = $one[2];
+        }
+        $candidates[] = ['ref' => $one[0], 'pos' => $one[1], 'provides' => $provides];
+    }
+    $refs = [];
+    foreach (resolve_capability(['name' => 's'], $candidates) as $c) {
+        $refs[] = $c['ref'];
+    }
+    return implode(' ', $refs);
+};
+
+// Every step-th priority is NaN, in a list long enough for any sort. The
+// want is worked out here, NaN as 0 and then by place, and the mark is the
+// same sum in every port.
+$longrank = static function (int $count, int $step) use ($rank): string {
+    $given = [];
+    $keys = [];
+    for ($i = 0; $i < $count; $i++) {
+        $key = ($i * 13) % 40 - 20;
+        $given[] = ['r' . $i, $i, 0 === $i % $step ? NAN : $key];
+        $keys[] = [0 === $i % $step ? 0 : $key, $i];
+    }
+    usort($keys, static fn (array $a, array $b): int => [$a[0], $a[1]] <=> [$b[0], $b[1]]);
+    $refs = [];
+    $mark = 0;
+    foreach ($keys as $place => $key) {
+        $refs[] = 'r' . $key[1];
+        $mark += ($place + 1) * $key[1];
+    }
+    return ($rank(...$given) === implode(' ', $refs) ? 'true ' : 'false ') . $mark;
+};
+
+foreach ([
+    ['NaN then -1', 'b a', static fn () => $rank(['a', 0, NAN], ['b', 1, -1])],
+    ['NaN then 1', 'a b', static fn () => $rank(['a', 0, NAN], ['b', 1, 1])],
+    ['1 then NaN', 'b a', static fn () => $rank(['a', 0, 1], ['b', 1, NAN])],
+    ['-1 then NaN', 'a b', static fn () => $rank(['a', 0, -1], ['b', 1, NAN])],
+    ['NaN twice', 'a b', static fn () => $rank(['b', 1, NAN], ['a', 0, NAN])],
+    ['NaN and none', 'a b', static fn () => $rank(['b', 1, NAN], ['a', 0])],
+    ['none and NaN', 'a b', static fn () => $rank(['b', 1], ['a', 0, NAN])],
+    ['1, NaN, -1', 'c b a', static fn () => $rank(['a', 0, 1], ['b', 1, NAN], ['c', 2, -1])],
+    ['infinite then 1e308', 'b a', static fn () => $rank(['a', 0, INF], ['b', 1, 1e308])],
+    ['1e308 then infinite', 'a b', static fn () => $rank(['a', 0, 1e308], ['b', 1, INF])],
+    ['-1e308 then -infinite', 'b a', static fn () => $rank(['a', 0, -1e308], ['b', 1, -INF])],
+    ['-infinite then -1e308', 'a b', static fn () => $rank(['a', 0, -INF], ['b', 1, -1e308])],
+    ['infinite twice', 'a b', static fn () => $rank(['b', 1, INF], ['a', 0, INF])],
+    ['-infinite twice', 'a b', static fn () => $rank(['b', 1, -INF], ['a', 0, -INF])],
+    ['infinite then -infinite', 'b a', static fn () => $rank(['a', 0, INF], ['b', 1, -INF])],
+    ['-infinite then infinite', 'a b', static fn () => $rank(['a', 0, -INF], ['b', 1, INF])],
+    ['0 then -0', 'a b', static fn () => $rank(['b', 1, -0.0], ['a', 0, 0])],
+    ['-0 then 0', 'a b', static fn () => $rank(['b', 1, 0], ['a', 0, -0.0])],
+    ['-0 among fractions', 'd b c a',
+     static fn () => $rank(['a', 0, 0.5], ['b', 1, -0.0], ['c', 2, 0], ['d', 3, -0.5])],
+    // PHP's own whole numbers.
+    ['two that share a double', 'a b',
+     static fn () => $rank(['b', 1, 9007199254740992], ['a', 0, 9007199254740993])],
+    ['two that share a double, the other way', 'a b',
+     static fn () => $rank(['b', 1, 9007199254740993], ['a', 0, 9007199254740992])],
+    ['the largest whole number, then 2^63', 'a b',
+     static fn () => $rank(['b', 1, 9223372036854775808.0], ['a', 0, PHP_INT_MAX])],
+    ['the least whole number, then -2^63', 'a b',
+     static fn () => $rank(['b', 1, -9223372036854775808.0], ['a', 0, PHP_INT_MIN])],
+    ['96, every third NaN', 'true 250013', static fn () => $longrank(96, 3)],
+    ['40, every third NaN', 'true 14902', static fn () => $longrank(40, 3)],
+    ['128, every second NaN', 'true 563670', static fn () => $longrank(128, 2)],
+    ['200, every fifth NaN', 'true 2007400', static fn () => $longrank(200, 5)],
+] as [$name, $want, $run]) {
+    try {
+        $got = $run();
+    } catch (\Throwable $e) {
+        $got = 'raised ' . get_class($e) . ': ' . $e->getMessage();
+    }
+    if ($want !== $got) {
+        $FAILURES[] = 'priority: ' . $name . ': got ' . $got . ', want ' . $want;
+    }
+}
+
 // ---- report ---------------------------------------------------------
 
 if (empty($FAILURES)) {

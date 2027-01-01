@@ -58,6 +58,11 @@ corpus is `float64`, never `int`, unless the decoder was told
 a number from an `any`, and takes all of them. A `*big.Int` or a
 `*big.Float` is no number, as a BigInt is none in the canonical.
 
+**`Provided` decodes itself.** Its `UnmarshalJSON` takes `priority` as
+raw JSON, so that one that is no number is none given and not a
+decoding error. Every other field decodes as its tag says, and
+`test/provided_test.go` holds that.
+
 **`json.Marshal` escapes HTML by default.** `<` becomes `<`, which
 breaks §12 message parity against every other port. Use `marshal` /
 `compactjson` from `util.go`, which turn it off.

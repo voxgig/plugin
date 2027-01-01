@@ -77,8 +77,9 @@ namespace Voxgig.Plugin
                 }
             }
 
-            var qa = Types.Num(Types.Get(pa, "priority")) ?? 0;
-            var qb = Types.Num(Types.Get(pb, "priority")) ?? 0;
+            // Read as a band is: what is no number is none given.
+            var qa = Types.BandOf(Types.Get(pa, "priority"));
+            var qb = Types.BandOf(Types.Get(pb, "priority"));
             if (qa != qb)
             {
                 return qa < qb ? -1 : 1;

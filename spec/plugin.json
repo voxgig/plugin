@@ -1465,6 +1465,1577 @@
                 }
               ]
             }
+          },
+          {
+            "id": "capability/rank#fraction",
+            "in": {
+              "candidates": [
+                {
+                  "pos": 0,
+                  "provides": {
+                    "name": "s",
+                    "priority": 0.7,
+                    "version": "2.1"
+                  },
+                  "ref": "a"
+                },
+                {
+                  "pos": 1,
+                  "provides": {
+                    "name": "s",
+                    "priority": 0.2,
+                    "version": "2.1"
+                  },
+                  "ref": "b"
+                }
+              ],
+              "req": {
+                "name": "s"
+              }
+            },
+            "match": {
+              "out": [
+                {
+                  "ref": "b"
+                },
+                {
+                  "ref": "a"
+                }
+              ]
+            }
+          },
+          {
+            "in": {
+              "candidates": [
+                {
+                  "pos": 0,
+                  "provides": {
+                    "name": "s",
+                    "priority": 0.2,
+                    "version": "2.1"
+                  },
+                  "ref": "a"
+                },
+                {
+                  "pos": 1,
+                  "provides": {
+                    "name": "s",
+                    "priority": 0.7,
+                    "version": "2.1"
+                  },
+                  "ref": "b"
+                }
+              ],
+              "req": {
+                "name": "s"
+              }
+            },
+            "match": {
+              "out": [
+                {
+                  "ref": "a"
+                },
+                {
+                  "ref": "b"
+                }
+              ]
+            }
+          },
+          {
+            "in": {
+              "candidates": [
+                {
+                  "pos": 0,
+                  "provides": {
+                    "name": "s",
+                    "priority": 1,
+                    "version": "2.1"
+                  },
+                  "ref": "a"
+                },
+                {
+                  "pos": 1,
+                  "provides": {
+                    "name": "s",
+                    "priority": 0.5,
+                    "version": "2.1"
+                  },
+                  "ref": "b"
+                }
+              ],
+              "req": {
+                "name": "s"
+              }
+            },
+            "match": {
+              "out": [
+                {
+                  "ref": "b"
+                },
+                {
+                  "ref": "a"
+                }
+              ]
+            }
+          },
+          {
+            "in": {
+              "candidates": [
+                {
+                  "pos": 0,
+                  "provides": {
+                    "name": "s",
+                    "priority": 0.5,
+                    "version": "2.1"
+                  },
+                  "ref": "a"
+                },
+                {
+                  "pos": 1,
+                  "provides": {
+                    "name": "s",
+                    "priority": 1,
+                    "version": "2.1"
+                  },
+                  "ref": "b"
+                }
+              ],
+              "req": {
+                "name": "s"
+              }
+            },
+            "match": {
+              "out": [
+                {
+                  "ref": "a"
+                },
+                {
+                  "ref": "b"
+                }
+              ]
+            }
+          },
+          {
+            "in": {
+              "candidates": [
+                {
+                  "pos": 0,
+                  "provides": {
+                    "name": "s",
+                    "priority": 0.5,
+                    "version": "2.1"
+                  },
+                  "ref": "a"
+                },
+                {
+                  "pos": 1,
+                  "provides": {
+                    "name": "s",
+                    "version": "2.1"
+                  },
+                  "ref": "b"
+                },
+                {
+                  "pos": 2,
+                  "provides": {
+                    "name": "s",
+                    "priority": -0.5,
+                    "version": "2.1"
+                  },
+                  "ref": "c"
+                }
+              ],
+              "req": {
+                "name": "s"
+              }
+            },
+            "match": {
+              "out": [
+                {
+                  "ref": "c"
+                },
+                {
+                  "ref": "b"
+                },
+                {
+                  "ref": "a"
+                }
+              ]
+            }
+          },
+          {
+            "in": {
+              "candidates": [
+                {
+                  "pos": 0,
+                  "provides": {
+                    "name": "s",
+                    "priority": -0.5,
+                    "version": "2.1"
+                  },
+                  "ref": "a"
+                },
+                {
+                  "pos": 1,
+                  "provides": {
+                    "name": "s",
+                    "version": "2.1"
+                  },
+                  "ref": "b"
+                },
+                {
+                  "pos": 2,
+                  "provides": {
+                    "name": "s",
+                    "priority": 0.5,
+                    "version": "2.1"
+                  },
+                  "ref": "c"
+                }
+              ],
+              "req": {
+                "name": "s"
+              }
+            },
+            "match": {
+              "out": [
+                {
+                  "ref": "a"
+                },
+                {
+                  "ref": "b"
+                },
+                {
+                  "ref": "c"
+                }
+              ]
+            }
+          },
+          {
+            "id": "capability/rank#past-integer",
+            "in": {
+              "candidates": [
+                {
+                  "pos": 0,
+                  "provides": {
+                    "name": "s",
+                    "priority": 1.5e+300,
+                    "version": "2.1"
+                  },
+                  "ref": "a"
+                },
+                {
+                  "pos": 1,
+                  "provides": {
+                    "name": "s",
+                    "priority": 1,
+                    "version": "2.1"
+                  },
+                  "ref": "b"
+                }
+              ],
+              "req": {
+                "name": "s"
+              }
+            },
+            "match": {
+              "out": [
+                {
+                  "ref": "b"
+                },
+                {
+                  "ref": "a"
+                }
+              ]
+            }
+          },
+          {
+            "in": {
+              "candidates": [
+                {
+                  "pos": 0,
+                  "provides": {
+                    "name": "s",
+                    "priority": 1,
+                    "version": "2.1"
+                  },
+                  "ref": "a"
+                },
+                {
+                  "pos": 1,
+                  "provides": {
+                    "name": "s",
+                    "priority": 1.5e+300,
+                    "version": "2.1"
+                  },
+                  "ref": "b"
+                }
+              ],
+              "req": {
+                "name": "s"
+              }
+            },
+            "match": {
+              "out": [
+                {
+                  "ref": "a"
+                },
+                {
+                  "ref": "b"
+                }
+              ]
+            }
+          },
+          {
+            "in": {
+              "candidates": [
+                {
+                  "pos": 0,
+                  "provides": {
+                    "name": "s",
+                    "priority": 100000000000000000000,
+                    "version": "2.1"
+                  },
+                  "ref": "a"
+                },
+                {
+                  "pos": 1,
+                  "provides": {
+                    "name": "s",
+                    "priority": 20000000000000000000,
+                    "version": "2.1"
+                  },
+                  "ref": "b"
+                }
+              ],
+              "req": {
+                "name": "s"
+              }
+            },
+            "match": {
+              "out": [
+                {
+                  "ref": "b"
+                },
+                {
+                  "ref": "a"
+                }
+              ]
+            }
+          },
+          {
+            "in": {
+              "candidates": [
+                {
+                  "pos": 0,
+                  "provides": {
+                    "name": "s",
+                    "priority": 20000000000000000000,
+                    "version": "2.1"
+                  },
+                  "ref": "a"
+                },
+                {
+                  "pos": 1,
+                  "provides": {
+                    "name": "s",
+                    "priority": 100000000000000000000,
+                    "version": "2.1"
+                  },
+                  "ref": "b"
+                }
+              ],
+              "req": {
+                "name": "s"
+              }
+            },
+            "match": {
+              "out": [
+                {
+                  "ref": "a"
+                },
+                {
+                  "ref": "b"
+                }
+              ]
+            }
+          },
+          {
+            "id": "capability/rank#not-a-number",
+            "in": {
+              "candidates": [
+                {
+                  "pos": 0,
+                  "provides": {
+                    "name": "s",
+                    "priority": 0.5,
+                    "version": "2.1"
+                  },
+                  "ref": "a"
+                },
+                {
+                  "pos": 1,
+                  "provides": {
+                    "name": "s",
+                    "priority": "5",
+                    "version": "2.1"
+                  },
+                  "ref": "b"
+                },
+                {
+                  "pos": 2,
+                  "provides": {
+                    "name": "s",
+                    "priority": 0,
+                    "version": "2.1"
+                  },
+                  "ref": "c"
+                },
+                {
+                  "pos": 3,
+                  "provides": {
+                    "name": "s",
+                    "priority": -0.5,
+                    "version": "2.1"
+                  },
+                  "ref": "d"
+                }
+              ],
+              "req": {
+                "name": "s"
+              }
+            },
+            "match": {
+              "out": [
+                {
+                  "ref": "d"
+                },
+                {
+                  "ref": "b"
+                },
+                {
+                  "ref": "c"
+                },
+                {
+                  "ref": "a"
+                }
+              ]
+            }
+          },
+          {
+            "in": {
+              "candidates": [
+                {
+                  "pos": 0,
+                  "provides": {
+                    "name": "s",
+                    "priority": -0.5,
+                    "version": "2.1"
+                  },
+                  "ref": "a"
+                },
+                {
+                  "pos": 1,
+                  "provides": {
+                    "name": "s",
+                    "priority": 0,
+                    "version": "2.1"
+                  },
+                  "ref": "b"
+                },
+                {
+                  "pos": 2,
+                  "provides": {
+                    "name": "s",
+                    "priority": "5",
+                    "version": "2.1"
+                  },
+                  "ref": "c"
+                },
+                {
+                  "pos": 3,
+                  "provides": {
+                    "name": "s",
+                    "priority": 0.5,
+                    "version": "2.1"
+                  },
+                  "ref": "d"
+                }
+              ],
+              "req": {
+                "name": "s"
+              }
+            },
+            "match": {
+              "out": [
+                {
+                  "ref": "a"
+                },
+                {
+                  "ref": "b"
+                },
+                {
+                  "ref": "c"
+                },
+                {
+                  "ref": "d"
+                }
+              ]
+            }
+          },
+          {
+            "in": {
+              "candidates": [
+                {
+                  "pos": 0,
+                  "provides": {
+                    "name": "s",
+                    "priority": 0.5,
+                    "version": "2.1"
+                  },
+                  "ref": "a"
+                },
+                {
+                  "pos": 1,
+                  "provides": {
+                    "name": "s",
+                    "priority": "abc",
+                    "version": "2.1"
+                  },
+                  "ref": "b"
+                },
+                {
+                  "pos": 2,
+                  "provides": {
+                    "name": "s",
+                    "priority": 0,
+                    "version": "2.1"
+                  },
+                  "ref": "c"
+                },
+                {
+                  "pos": 3,
+                  "provides": {
+                    "name": "s",
+                    "priority": -0.5,
+                    "version": "2.1"
+                  },
+                  "ref": "d"
+                }
+              ],
+              "req": {
+                "name": "s"
+              }
+            },
+            "match": {
+              "out": [
+                {
+                  "ref": "d"
+                },
+                {
+                  "ref": "b"
+                },
+                {
+                  "ref": "c"
+                },
+                {
+                  "ref": "a"
+                }
+              ]
+            }
+          },
+          {
+            "in": {
+              "candidates": [
+                {
+                  "pos": 0,
+                  "provides": {
+                    "name": "s",
+                    "priority": -0.5,
+                    "version": "2.1"
+                  },
+                  "ref": "a"
+                },
+                {
+                  "pos": 1,
+                  "provides": {
+                    "name": "s",
+                    "priority": 0,
+                    "version": "2.1"
+                  },
+                  "ref": "b"
+                },
+                {
+                  "pos": 2,
+                  "provides": {
+                    "name": "s",
+                    "priority": "abc",
+                    "version": "2.1"
+                  },
+                  "ref": "c"
+                },
+                {
+                  "pos": 3,
+                  "provides": {
+                    "name": "s",
+                    "priority": 0.5,
+                    "version": "2.1"
+                  },
+                  "ref": "d"
+                }
+              ],
+              "req": {
+                "name": "s"
+              }
+            },
+            "match": {
+              "out": [
+                {
+                  "ref": "a"
+                },
+                {
+                  "ref": "b"
+                },
+                {
+                  "ref": "c"
+                },
+                {
+                  "ref": "d"
+                }
+              ]
+            }
+          },
+          {
+            "in": {
+              "candidates": [
+                {
+                  "pos": 0,
+                  "provides": {
+                    "name": "s",
+                    "priority": 0.5,
+                    "version": "2.1"
+                  },
+                  "ref": "a"
+                },
+                {
+                  "pos": 1,
+                  "provides": {
+                    "name": "s",
+                    "priority": "",
+                    "version": "2.1"
+                  },
+                  "ref": "b"
+                },
+                {
+                  "pos": 2,
+                  "provides": {
+                    "name": "s",
+                    "priority": 0,
+                    "version": "2.1"
+                  },
+                  "ref": "c"
+                },
+                {
+                  "pos": 3,
+                  "provides": {
+                    "name": "s",
+                    "priority": -0.5,
+                    "version": "2.1"
+                  },
+                  "ref": "d"
+                }
+              ],
+              "req": {
+                "name": "s"
+              }
+            },
+            "match": {
+              "out": [
+                {
+                  "ref": "d"
+                },
+                {
+                  "ref": "b"
+                },
+                {
+                  "ref": "c"
+                },
+                {
+                  "ref": "a"
+                }
+              ]
+            }
+          },
+          {
+            "in": {
+              "candidates": [
+                {
+                  "pos": 0,
+                  "provides": {
+                    "name": "s",
+                    "priority": -0.5,
+                    "version": "2.1"
+                  },
+                  "ref": "a"
+                },
+                {
+                  "pos": 1,
+                  "provides": {
+                    "name": "s",
+                    "priority": 0,
+                    "version": "2.1"
+                  },
+                  "ref": "b"
+                },
+                {
+                  "pos": 2,
+                  "provides": {
+                    "name": "s",
+                    "priority": "",
+                    "version": "2.1"
+                  },
+                  "ref": "c"
+                },
+                {
+                  "pos": 3,
+                  "provides": {
+                    "name": "s",
+                    "priority": 0.5,
+                    "version": "2.1"
+                  },
+                  "ref": "d"
+                }
+              ],
+              "req": {
+                "name": "s"
+              }
+            },
+            "match": {
+              "out": [
+                {
+                  "ref": "a"
+                },
+                {
+                  "ref": "b"
+                },
+                {
+                  "ref": "c"
+                },
+                {
+                  "ref": "d"
+                }
+              ]
+            }
+          },
+          {
+            "in": {
+              "candidates": [
+                {
+                  "pos": 0,
+                  "provides": {
+                    "name": "s",
+                    "priority": 0.5,
+                    "version": "2.1"
+                  },
+                  "ref": "a"
+                },
+                {
+                  "pos": 1,
+                  "provides": {
+                    "name": "s",
+                    "priority": true,
+                    "version": "2.1"
+                  },
+                  "ref": "b"
+                },
+                {
+                  "pos": 2,
+                  "provides": {
+                    "name": "s",
+                    "priority": 0,
+                    "version": "2.1"
+                  },
+                  "ref": "c"
+                },
+                {
+                  "pos": 3,
+                  "provides": {
+                    "name": "s",
+                    "priority": -0.5,
+                    "version": "2.1"
+                  },
+                  "ref": "d"
+                }
+              ],
+              "req": {
+                "name": "s"
+              }
+            },
+            "match": {
+              "out": [
+                {
+                  "ref": "d"
+                },
+                {
+                  "ref": "b"
+                },
+                {
+                  "ref": "c"
+                },
+                {
+                  "ref": "a"
+                }
+              ]
+            }
+          },
+          {
+            "in": {
+              "candidates": [
+                {
+                  "pos": 0,
+                  "provides": {
+                    "name": "s",
+                    "priority": -0.5,
+                    "version": "2.1"
+                  },
+                  "ref": "a"
+                },
+                {
+                  "pos": 1,
+                  "provides": {
+                    "name": "s",
+                    "priority": 0,
+                    "version": "2.1"
+                  },
+                  "ref": "b"
+                },
+                {
+                  "pos": 2,
+                  "provides": {
+                    "name": "s",
+                    "priority": true,
+                    "version": "2.1"
+                  },
+                  "ref": "c"
+                },
+                {
+                  "pos": 3,
+                  "provides": {
+                    "name": "s",
+                    "priority": 0.5,
+                    "version": "2.1"
+                  },
+                  "ref": "d"
+                }
+              ],
+              "req": {
+                "name": "s"
+              }
+            },
+            "match": {
+              "out": [
+                {
+                  "ref": "a"
+                },
+                {
+                  "ref": "b"
+                },
+                {
+                  "ref": "c"
+                },
+                {
+                  "ref": "d"
+                }
+              ]
+            }
+          },
+          {
+            "in": {
+              "candidates": [
+                {
+                  "pos": 0,
+                  "provides": {
+                    "name": "s",
+                    "priority": 0.5,
+                    "version": "2.1"
+                  },
+                  "ref": "a"
+                },
+                {
+                  "pos": 1,
+                  "provides": {
+                    "name": "s",
+                    "priority": false,
+                    "version": "2.1"
+                  },
+                  "ref": "b"
+                },
+                {
+                  "pos": 2,
+                  "provides": {
+                    "name": "s",
+                    "priority": 0,
+                    "version": "2.1"
+                  },
+                  "ref": "c"
+                },
+                {
+                  "pos": 3,
+                  "provides": {
+                    "name": "s",
+                    "priority": -0.5,
+                    "version": "2.1"
+                  },
+                  "ref": "d"
+                }
+              ],
+              "req": {
+                "name": "s"
+              }
+            },
+            "match": {
+              "out": [
+                {
+                  "ref": "d"
+                },
+                {
+                  "ref": "b"
+                },
+                {
+                  "ref": "c"
+                },
+                {
+                  "ref": "a"
+                }
+              ]
+            }
+          },
+          {
+            "in": {
+              "candidates": [
+                {
+                  "pos": 0,
+                  "provides": {
+                    "name": "s",
+                    "priority": -0.5,
+                    "version": "2.1"
+                  },
+                  "ref": "a"
+                },
+                {
+                  "pos": 1,
+                  "provides": {
+                    "name": "s",
+                    "priority": 0,
+                    "version": "2.1"
+                  },
+                  "ref": "b"
+                },
+                {
+                  "pos": 2,
+                  "provides": {
+                    "name": "s",
+                    "priority": false,
+                    "version": "2.1"
+                  },
+                  "ref": "c"
+                },
+                {
+                  "pos": 3,
+                  "provides": {
+                    "name": "s",
+                    "priority": 0.5,
+                    "version": "2.1"
+                  },
+                  "ref": "d"
+                }
+              ],
+              "req": {
+                "name": "s"
+              }
+            },
+            "match": {
+              "out": [
+                {
+                  "ref": "a"
+                },
+                {
+                  "ref": "b"
+                },
+                {
+                  "ref": "c"
+                },
+                {
+                  "ref": "d"
+                }
+              ]
+            }
+          },
+          {
+            "in": {
+              "candidates": [
+                {
+                  "pos": 0,
+                  "provides": {
+                    "name": "s",
+                    "priority": 0.5,
+                    "version": "2.1"
+                  },
+                  "ref": "a"
+                },
+                {
+                  "pos": 1,
+                  "provides": {
+                    "name": "s",
+                    "priority": [
+                      5
+                    ],
+                    "version": "2.1"
+                  },
+                  "ref": "b"
+                },
+                {
+                  "pos": 2,
+                  "provides": {
+                    "name": "s",
+                    "priority": 0,
+                    "version": "2.1"
+                  },
+                  "ref": "c"
+                },
+                {
+                  "pos": 3,
+                  "provides": {
+                    "name": "s",
+                    "priority": -0.5,
+                    "version": "2.1"
+                  },
+                  "ref": "d"
+                }
+              ],
+              "req": {
+                "name": "s"
+              }
+            },
+            "match": {
+              "out": [
+                {
+                  "ref": "d"
+                },
+                {
+                  "ref": "b"
+                },
+                {
+                  "ref": "c"
+                },
+                {
+                  "ref": "a"
+                }
+              ]
+            }
+          },
+          {
+            "in": {
+              "candidates": [
+                {
+                  "pos": 0,
+                  "provides": {
+                    "name": "s",
+                    "priority": -0.5,
+                    "version": "2.1"
+                  },
+                  "ref": "a"
+                },
+                {
+                  "pos": 1,
+                  "provides": {
+                    "name": "s",
+                    "priority": 0,
+                    "version": "2.1"
+                  },
+                  "ref": "b"
+                },
+                {
+                  "pos": 2,
+                  "provides": {
+                    "name": "s",
+                    "priority": [
+                      5
+                    ],
+                    "version": "2.1"
+                  },
+                  "ref": "c"
+                },
+                {
+                  "pos": 3,
+                  "provides": {
+                    "name": "s",
+                    "priority": 0.5,
+                    "version": "2.1"
+                  },
+                  "ref": "d"
+                }
+              ],
+              "req": {
+                "name": "s"
+              }
+            },
+            "match": {
+              "out": [
+                {
+                  "ref": "a"
+                },
+                {
+                  "ref": "b"
+                },
+                {
+                  "ref": "c"
+                },
+                {
+                  "ref": "d"
+                }
+              ]
+            }
+          },
+          {
+            "in": {
+              "candidates": [
+                {
+                  "pos": 0,
+                  "provides": {
+                    "name": "s",
+                    "priority": 0.5,
+                    "version": "2.1"
+                  },
+                  "ref": "a"
+                },
+                {
+                  "pos": 1,
+                  "provides": {
+                    "name": "s",
+                    "priority": [],
+                    "version": "2.1"
+                  },
+                  "ref": "b"
+                },
+                {
+                  "pos": 2,
+                  "provides": {
+                    "name": "s",
+                    "priority": 0,
+                    "version": "2.1"
+                  },
+                  "ref": "c"
+                },
+                {
+                  "pos": 3,
+                  "provides": {
+                    "name": "s",
+                    "priority": -0.5,
+                    "version": "2.1"
+                  },
+                  "ref": "d"
+                }
+              ],
+              "req": {
+                "name": "s"
+              }
+            },
+            "match": {
+              "out": [
+                {
+                  "ref": "d"
+                },
+                {
+                  "ref": "b"
+                },
+                {
+                  "ref": "c"
+                },
+                {
+                  "ref": "a"
+                }
+              ]
+            }
+          },
+          {
+            "in": {
+              "candidates": [
+                {
+                  "pos": 0,
+                  "provides": {
+                    "name": "s",
+                    "priority": -0.5,
+                    "version": "2.1"
+                  },
+                  "ref": "a"
+                },
+                {
+                  "pos": 1,
+                  "provides": {
+                    "name": "s",
+                    "priority": 0,
+                    "version": "2.1"
+                  },
+                  "ref": "b"
+                },
+                {
+                  "pos": 2,
+                  "provides": {
+                    "name": "s",
+                    "priority": [],
+                    "version": "2.1"
+                  },
+                  "ref": "c"
+                },
+                {
+                  "pos": 3,
+                  "provides": {
+                    "name": "s",
+                    "priority": 0.5,
+                    "version": "2.1"
+                  },
+                  "ref": "d"
+                }
+              ],
+              "req": {
+                "name": "s"
+              }
+            },
+            "match": {
+              "out": [
+                {
+                  "ref": "a"
+                },
+                {
+                  "ref": "b"
+                },
+                {
+                  "ref": "c"
+                },
+                {
+                  "ref": "d"
+                }
+              ]
+            }
+          },
+          {
+            "in": {
+              "candidates": [
+                {
+                  "pos": 0,
+                  "provides": {
+                    "name": "s",
+                    "priority": 0.5,
+                    "version": "2.1"
+                  },
+                  "ref": "a"
+                },
+                {
+                  "pos": 1,
+                  "provides": {
+                    "name": "s",
+                    "priority": {},
+                    "version": "2.1"
+                  },
+                  "ref": "b"
+                },
+                {
+                  "pos": 2,
+                  "provides": {
+                    "name": "s",
+                    "priority": 0,
+                    "version": "2.1"
+                  },
+                  "ref": "c"
+                },
+                {
+                  "pos": 3,
+                  "provides": {
+                    "name": "s",
+                    "priority": -0.5,
+                    "version": "2.1"
+                  },
+                  "ref": "d"
+                }
+              ],
+              "req": {
+                "name": "s"
+              }
+            },
+            "match": {
+              "out": [
+                {
+                  "ref": "d"
+                },
+                {
+                  "ref": "b"
+                },
+                {
+                  "ref": "c"
+                },
+                {
+                  "ref": "a"
+                }
+              ]
+            }
+          },
+          {
+            "in": {
+              "candidates": [
+                {
+                  "pos": 0,
+                  "provides": {
+                    "name": "s",
+                    "priority": -0.5,
+                    "version": "2.1"
+                  },
+                  "ref": "a"
+                },
+                {
+                  "pos": 1,
+                  "provides": {
+                    "name": "s",
+                    "priority": 0,
+                    "version": "2.1"
+                  },
+                  "ref": "b"
+                },
+                {
+                  "pos": 2,
+                  "provides": {
+                    "name": "s",
+                    "priority": {},
+                    "version": "2.1"
+                  },
+                  "ref": "c"
+                },
+                {
+                  "pos": 3,
+                  "provides": {
+                    "name": "s",
+                    "priority": 0.5,
+                    "version": "2.1"
+                  },
+                  "ref": "d"
+                }
+              ],
+              "req": {
+                "name": "s"
+              }
+            },
+            "match": {
+              "out": [
+                {
+                  "ref": "a"
+                },
+                {
+                  "ref": "b"
+                },
+                {
+                  "ref": "c"
+                },
+                {
+                  "ref": "d"
+                }
+              ]
+            }
+          },
+          {
+            "in": {
+              "candidates": [
+                {
+                  "pos": 0,
+                  "provides": {
+                    "name": "s",
+                    "priority": 0.5,
+                    "version": "2.1"
+                  },
+                  "ref": "a"
+                },
+                {
+                  "pos": 1,
+                  "provides": {
+                    "name": "s",
+                    "priority": null,
+                    "version": "2.1"
+                  },
+                  "ref": "b"
+                },
+                {
+                  "pos": 2,
+                  "provides": {
+                    "name": "s",
+                    "priority": 0,
+                    "version": "2.1"
+                  },
+                  "ref": "c"
+                },
+                {
+                  "pos": 3,
+                  "provides": {
+                    "name": "s",
+                    "priority": -0.5,
+                    "version": "2.1"
+                  },
+                  "ref": "d"
+                }
+              ],
+              "req": {
+                "name": "s"
+              }
+            },
+            "match": {
+              "out": [
+                {
+                  "ref": "d"
+                },
+                {
+                  "ref": "b"
+                },
+                {
+                  "ref": "c"
+                },
+                {
+                  "ref": "a"
+                }
+              ]
+            }
+          },
+          {
+            "in": {
+              "candidates": [
+                {
+                  "pos": 0,
+                  "provides": {
+                    "name": "s",
+                    "priority": -0.5,
+                    "version": "2.1"
+                  },
+                  "ref": "a"
+                },
+                {
+                  "pos": 1,
+                  "provides": {
+                    "name": "s",
+                    "priority": 0,
+                    "version": "2.1"
+                  },
+                  "ref": "b"
+                },
+                {
+                  "pos": 2,
+                  "provides": {
+                    "name": "s",
+                    "priority": null,
+                    "version": "2.1"
+                  },
+                  "ref": "c"
+                },
+                {
+                  "pos": 3,
+                  "provides": {
+                    "name": "s",
+                    "priority": 0.5,
+                    "version": "2.1"
+                  },
+                  "ref": "d"
+                }
+              ],
+              "req": {
+                "name": "s"
+              }
+            },
+            "match": {
+              "out": [
+                {
+                  "ref": "a"
+                },
+                {
+                  "ref": "b"
+                },
+                {
+                  "ref": "c"
+                },
+                {
+                  "ref": "d"
+                }
+              ]
+            }
+          },
+          {
+            "in": {
+              "candidates": [
+                {
+                  "pos": 0,
+                  "provides": {
+                    "name": "s",
+                    "priority": "10",
+                    "version": "2.1"
+                  },
+                  "ref": "a"
+                },
+                {
+                  "pos": 1,
+                  "provides": {
+                    "name": "s",
+                    "priority": "9",
+                    "version": "2.1"
+                  },
+                  "ref": "b"
+                }
+              ],
+              "req": {
+                "name": "s"
+              }
+            },
+            "match": {
+              "out": [
+                {
+                  "ref": "a"
+                },
+                {
+                  "ref": "b"
+                }
+              ]
+            }
+          },
+          {
+            "in": {
+              "candidates": [
+                {
+                  "pos": 0,
+                  "provides": {
+                    "name": "s",
+                    "priority": "9",
+                    "version": "2.1"
+                  },
+                  "ref": "a"
+                },
+                {
+                  "pos": 1,
+                  "provides": {
+                    "name": "s",
+                    "priority": "10",
+                    "version": "2.1"
+                  },
+                  "ref": "b"
+                }
+              ],
+              "req": {
+                "name": "s"
+              }
+            },
+            "match": {
+              "out": [
+                {
+                  "ref": "a"
+                },
+                {
+                  "ref": "b"
+                }
+              ]
+            }
           }
         ]
       }

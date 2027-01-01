@@ -153,6 +153,79 @@ object Run {
     }
   }
 
+  // A priority JSON cannot state, so the corpus holds none of these.
+  private def priorities(): Unit = {
+    val nan = Double.NaN
+    val inf = Double.PositiveInfinity
+
+    def ranked(items: List[(String, Int, Option[Value])]): String =
+      Capability.resolveCapability(
+        VMap(Map("name" -> VStr("s"))),
+        VList(items.map { case (ref, pos, priority) =>
+          VMap(Map(
+            "ref" -> VStr(ref), "pos" -> VNum(pos.toDouble),
+            "provides" -> VMap(Map("name" -> VStr("s")) ++ priority.map("priority" -> _))
+          ))
+        })
+      ).flatMap(_.at("ref").asString).mkString(" ")
+
+    def rank(items: (String, Int, Option[Value])*): String = ranked(items.toList)
+
+    def num(n: Double): Option[Value] = Some(VNum(n))
+
+    // Every step-th priority is NaN, in a list long enough for any sort. The
+    // want is worked out here, NaN as 0 and then by place, and the mark is
+    // the same sum in every port.
+    def long(count: Int, step: Int): String = {
+      def key(i: Int): Int = if (0 == i % step) 0 else (i * 13) % 40 - 20
+      val want = (0 until count).toList.sortBy(i => (key(i), i))
+      val mark = want.zipWithIndex.map { case (pos, place) => (place + 1) * pos }.sum
+      val all = (0 until count).toList.map { i =>
+        ("r" + i, i, num(if (0 == i % step) nan else key(i).toDouble))
+      }
+      (ranked(all) == want.map("r" + _).mkString(" ")).toString + " " + mark
+    }
+
+    val cases: List[(String, String, () => String)] = List(
+      ("NaN then -1", "b a", () => rank(("a", 0, num(nan)), ("b", 1, num(-1)))),
+      ("NaN then 1", "a b", () => rank(("a", 0, num(nan)), ("b", 1, num(1)))),
+      ("1 then NaN", "b a", () => rank(("a", 0, num(1)), ("b", 1, num(nan)))),
+      ("-1 then NaN", "a b", () => rank(("a", 0, num(-1)), ("b", 1, num(nan)))),
+      ("NaN twice", "a b", () => rank(("b", 1, num(nan)), ("a", 0, num(nan)))),
+      ("NaN and none", "a b", () => rank(("b", 1, num(nan)), ("a", 0, None))),
+      ("none and NaN", "a b", () => rank(("b", 1, None), ("a", 0, num(nan)))),
+      ("1, NaN, -1", "c b a",
+        () => rank(("a", 0, num(1)), ("b", 1, num(nan)), ("c", 2, num(-1)))),
+      ("infinite then 1e308", "b a", () => rank(("a", 0, num(inf)), ("b", 1, num(1e308)))),
+      ("1e308 then infinite", "a b", () => rank(("a", 0, num(1e308)), ("b", 1, num(inf)))),
+      ("-1e308 then -infinite", "b a", () => rank(("a", 0, num(-1e308)), ("b", 1, num(-inf)))),
+      ("-infinite then -1e308", "a b", () => rank(("a", 0, num(-inf)), ("b", 1, num(-1e308)))),
+      ("infinite twice", "a b", () => rank(("b", 1, num(inf)), ("a", 0, num(inf)))),
+      ("-infinite twice", "a b", () => rank(("b", 1, num(-inf)), ("a", 0, num(-inf)))),
+      ("infinite then -infinite", "b a", () => rank(("a", 0, num(inf)), ("b", 1, num(-inf)))),
+      ("-infinite then infinite", "a b", () => rank(("a", 0, num(-inf)), ("b", 1, num(inf)))),
+      ("0 then -0", "a b", () => rank(("b", 1, num(-0.0)), ("a", 0, num(0.0)))),
+      ("-0 then 0", "a b", () => rank(("b", 1, num(0.0)), ("a", 0, num(-0.0)))),
+      ("-0 among fractions", "d b c a",
+        () => rank(("a", 0, num(0.5)), ("b", 1, num(-0.0)), ("c", 2, num(0.0)), ("d", 3, num(-0.5)))),
+      // A host object is no number.
+      ("a host object", "d b c a",
+        () => rank(
+          ("a", 0, num(0.5)), ("b", 1, Some(VOpaque(java.lang.Double.valueOf(5.0)))),
+          ("c", 2, num(0.0)), ("d", 3, num(-0.5)))),
+      ("96, every third NaN", "true 250013", () => long(96, 3)),
+      ("40, every third NaN", "true 14902", () => long(40, 3)),
+      ("128, every second NaN", "true 563670", () => long(128, 2)),
+      ("200, every fifth NaN", "true 2007400", () => long(200, 5))
+    )
+    cases.foreach { case (name, want, run) =>
+      val got =
+        try run()
+        catch { case e: Exception => "raised " + e.getClass.getSimpleName + ": " + e.getMessage }
+      if (want != got) failures += ("priority: " + name + ": got " + got + ", want " + want)
+    }
+  }
+
   def main(args: Array[String]): Unit = {
     val source = Source.fromFile("../spec/plugin.json", "UTF-8")
     val spec = try Json.parse(source.mkString) finally source.close()
@@ -238,6 +311,7 @@ object Run {
 
     minusZero()
     nanBands()
+    priorities()
 
     if (failures.isEmpty) {
       println(

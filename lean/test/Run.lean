@@ -228,6 +228,79 @@ def nanBands (tally : IO.Ref Tally) : IO Unit := do
       tally.modify (fun t => { t with failures := t.failures + 1 })
       IO.println ("nan band: " ++ name ++ ": got " ++ got ++ ", want " ++ want)
 
+-- --- capability: a priority JSON cannot state -------------------------
+
+/-- `(ref, pos, priority)`, with `none` for a provider that states
+none. -/
+def priRank (given : List (String × Nat × Option Float)) : PluginM String := do
+  let candidates := given.map (fun (r, pos, priority) =>
+    let named := Value.vmap.set "name" (.str "s")
+    let provides := match priority with
+      | some n => named.set "priority" (.num n)
+      | none => named
+    ((Value.vmap.set "ref" (.str r)).set "pos" (.num (Float.ofNat pos))).set "provides" provides)
+  let ranked ← resolveCapability (Value.vmap.set "name" (.str "s")) (.list candidates)
+  return String.intercalate " " (ranked.items.map (fun c => (c.get "ref").asStr))
+
+/-- One place put into a list already in order, after every place whose
+key is no greater. -/
+def priInsert (key : Nat → Int) (one : Nat) : List Nat → List Nat
+  | [] => [one]
+  | x :: rest => if key x ≤ key one then x :: priInsert key one rest else one :: x :: rest
+
+/-- Every step-th priority is NaN, in a list long enough for any sort.
+The want is worked out here, NaN as 0 and then by place, and the mark
+is the same sum in every port. -/
+def priLong (count step : Nat) : PluginM String := do
+  let nan : Float := 0.0 / 0.0
+  let key : Nat → Int := fun i => if i % step == 0 then 0 else Int.ofNat ((i * 13) % 40) - 20
+  let all := List.range count
+  let want := all.foldl (fun sorted i => priInsert key i sorted) []
+  let mark := (want.zip all).foldl (fun sum (pos, place) => sum + (place + 1) * pos) 0
+  let got ← priRank (all.map (fun i =>
+    ("r" ++ toString i, i, some (if i % step == 0 then nan else Float.ofInt (key i)))))
+  let refs := String.intercalate " " (want.map (fun i => "r" ++ toString i))
+  return (if got == refs then "true " else "false ") ++ toString mark
+
+/-- The corpus holds none of these. -/
+def priorities (tally : IO.Ref Tally) : IO Unit := do
+  let nan : Float := 0.0 / 0.0
+  let inf : Float := 1.0 / 0.0
+  let asked : List (String × String × PluginM String) := [
+    ("NaN then -1", "b a", priRank [("a", 0, some nan), ("b", 1, some (-1.0))]),
+    ("NaN then 1", "a b", priRank [("a", 0, some nan), ("b", 1, some 1.0)]),
+    ("1 then NaN", "b a", priRank [("a", 0, some 1.0), ("b", 1, some nan)]),
+    ("-1 then NaN", "a b", priRank [("a", 0, some (-1.0)), ("b", 1, some nan)]),
+    ("NaN twice", "a b", priRank [("b", 1, some nan), ("a", 0, some nan)]),
+    ("NaN and none", "a b", priRank [("b", 1, some nan), ("a", 0, none)]),
+    ("none and NaN", "a b", priRank [("b", 1, none), ("a", 0, some nan)]),
+    ("1, NaN, -1", "c b a", priRank [("a", 0, some 1.0), ("b", 1, some nan), ("c", 2, some (-1.0))]),
+    ("infinite then 1e308", "b a", priRank [("a", 0, some inf), ("b", 1, some 1e308)]),
+    ("1e308 then infinite", "a b", priRank [("a", 0, some 1e308), ("b", 1, some inf)]),
+    ("-1e308 then -infinite", "b a", priRank [("a", 0, some (-1e308)), ("b", 1, some (-inf))]),
+    ("-infinite then -1e308", "a b", priRank [("a", 0, some (-inf)), ("b", 1, some (-1e308))]),
+    ("infinite twice", "a b", priRank [("b", 1, some inf), ("a", 0, some inf)]),
+    ("-infinite twice", "a b", priRank [("b", 1, some (-inf)), ("a", 0, some (-inf))]),
+    ("infinite then -infinite", "b a", priRank [("a", 0, some inf), ("b", 1, some (-inf))]),
+    ("-infinite then infinite", "a b", priRank [("a", 0, some (-inf)), ("b", 1, some inf)]),
+    ("0 then -0", "a b", priRank [("b", 1, some (-0.0)), ("a", 0, some 0.0)]),
+    ("-0 then 0", "a b", priRank [("b", 1, some 0.0), ("a", 0, some (-0.0))]),
+    ("-0 among fractions", "d b c a",
+      priRank [("a", 0, some 0.5), ("b", 1, some (-0.0)), ("c", 2, some 0.0), ("d", 3, some (-0.5))]),
+    ("96, every third NaN", "true 250013", priLong 96 3),
+    ("40, every third NaN", "true 14902", priLong 40 3),
+    ("128, every second NaN", "true 563670", priLong 128 2),
+    ("200, every fifth NaN", "true 2007400", priLong 200 5)]
+
+  for (name, want, run) in asked do
+    let outcome ← run.run
+    let got := match outcome with
+      | .ok s => s
+      | .error e => "raised " ++ e.code
+    if got != want then
+      tally.modify (fun t => { t with failures := t.failures + 1 })
+      IO.println ("priority: " ++ name ++ ": got " ++ got ++ ", want " ++ want)
+
 def main : IO Unit := do
   let cor ← loadCorpus
   let tally ← IO.mkRef ({} : Tally)
@@ -246,6 +319,7 @@ def main : IO Unit := do
 
   coverage cor tally
   nanBands tally
+  priorities tally
 
   let t ← tally.get
   if t.entries == 0 then

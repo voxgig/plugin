@@ -1,5 +1,6 @@
 
 import { satisfies } from './Version'
+import { bandof } from './Order'
 
 export type Provided = {
   name: string
@@ -37,8 +38,9 @@ export function resolvecapability(req: Required, candidates: Candidate[]): Candi
       const c = compare(bv, av)      // highest version FIRST
       if (0 !== c) return c
     }
-    const ap = a.provides.priority || 0
-    const bp = b.provides.priority || 0
+    // Read as a band is: what is no number is none given.
+    const ap = bandof(a.provides.priority)
+    const bp = bandof(b.provides.priority)
     if (ap !== bp) return ap - bp    // lowest priority first
     return a.pos - b.pos
   })

@@ -95,7 +95,7 @@ sign: a number, greater than every float in a comparison, and written as
 `null`, as `JSON.stringify` writes an infinite one. It is not a float, so
 `is_float/1` says no and arithmetic that mixes it with a float raises. A
 whole band past every double is read as the same integer, so two such
-bands tie.
+bands tie. A capability's priority is read as a band is.
 
 ## What the corpus cannot see here
 

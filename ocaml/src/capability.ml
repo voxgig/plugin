@@ -81,11 +81,9 @@ let rank a b =
     in
     if 0 <> byversion then byversion
     else
-      let pri p =
-        let v = V.get p "priority" in
-        if V.is_num v then V.as_num v else 0.0
-      in
-      let apri = pri ap and bpri = pri bp in
+      (* Read as a band is: what is no number is none given. *)
+      let apri = V.as_band (V.get ap "priority")
+      and bpri = V.as_band (V.get bp "priority") in
       (* LOWEST priority first. *)
       if apri <> bpri then if apri < bpri then -1 else 1
       else

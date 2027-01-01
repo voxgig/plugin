@@ -35,7 +35,7 @@ and below 1e-6.
 | `src/value.rs` | the JSON value, and the only parser this port has |
 | `src/*.rs` | the library, one module per §-area |
 | `tests/support/` | the corpus runner and the driver (DOCS.md §4) |
-| `tests/corpus.rs` | the suite: one `#[test]`, 639 entries |
+| `tests/corpus.rs` | the suite: one `#[test]`, 669 entries |
 
 ## Using it
 

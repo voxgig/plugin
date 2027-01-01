@@ -284,6 +284,94 @@ do
   end
 end
 
+-- A priority JSON cannot state, so the corpus holds none of these.
+do
+  local nan, inf = 0 / 0, 1 / 0
+
+  local function rank(...)
+    local candidates = {}
+    for _, one in ipairs({ ... }) do
+      candidates[#candidates + 1] = T.map({
+        ref = one[1], pos = one[2], provides = T.map({ name = 's', priority = one[3] }),
+      })
+    end
+    local refs = {}
+    for _, c in ipairs(P.resolve_capability(T.map({ name = 's' }), T.list(candidates))) do
+      refs[#refs + 1] = T.getv(c, 'ref')
+    end
+    return table.concat(refs, ' ')
+  end
+
+  -- Every step-th priority is NaN, in a list long enough for any sort. The
+  -- want is worked out here, NaN as 0 and then by place, and the mark is
+  -- the same sum in every port.
+  local function long(count, step)
+    local given, keys = {}, {}
+    for i = 0, count - 1 do
+      local key = (i * 13) % 40 - 20
+      given[#given + 1] = { 'r' .. i, i, 0 == i % step and nan or key }
+      keys[#keys + 1] = { 0 == i % step and 0 or key, i }
+    end
+    table.sort(keys, function(a, b)
+      if a[1] ~= b[1] then return a[1] < b[1] end
+      return a[2] < b[2]
+    end)
+    local refs, mark = {}, 0
+    for place, key in ipairs(keys) do
+      refs[#refs + 1] = 'r' .. key[2]
+      mark = mark + place * key[2]
+    end
+    return tostring(rank(table.unpack(given)) == table.concat(refs, ' ')) .. ' ' .. mark
+  end
+
+  for _, case in ipairs({
+    { 'NaN then -1', 'b a', function() return rank({ 'a', 0, nan }, { 'b', 1, -1 }) end },
+    { 'NaN then 1', 'a b', function() return rank({ 'a', 0, nan }, { 'b', 1, 1 }) end },
+    { '1 then NaN', 'b a', function() return rank({ 'a', 0, 1 }, { 'b', 1, nan }) end },
+    { '-1 then NaN', 'a b', function() return rank({ 'a', 0, -1 }, { 'b', 1, nan }) end },
+    { 'NaN twice', 'a b', function() return rank({ 'b', 1, nan }, { 'a', 0, nan }) end },
+    { 'NaN and none', 'a b', function() return rank({ 'b', 1, nan }, { 'a', 0 }) end },
+    { 'none and NaN', 'a b', function() return rank({ 'b', 1 }, { 'a', 0, nan }) end },
+    { '1, NaN, -1', 'c b a', function() return rank({ 'a', 0, 1 }, { 'b', 1, nan }, { 'c', 2, -1 }) end },
+    { 'infinite then 1e308', 'b a', function() return rank({ 'a', 0, inf }, { 'b', 1, 1e308 }) end },
+    { '1e308 then infinite', 'a b', function() return rank({ 'a', 0, 1e308 }, { 'b', 1, inf }) end },
+    { '-1e308 then -infinite', 'b a', function() return rank({ 'a', 0, -1e308 }, { 'b', 1, -inf }) end },
+    { '-infinite then -1e308', 'a b', function() return rank({ 'a', 0, -inf }, { 'b', 1, -1e308 }) end },
+    { 'infinite twice', 'a b', function() return rank({ 'b', 1, inf }, { 'a', 0, inf }) end },
+    { '-infinite twice', 'a b', function() return rank({ 'b', 1, -inf }, { 'a', 0, -inf }) end },
+    { 'infinite then -infinite', 'b a', function() return rank({ 'a', 0, inf }, { 'b', 1, -inf }) end },
+    { '-infinite then infinite', 'a b', function() return rank({ 'a', 0, -inf }, { 'b', 1, inf }) end },
+    { '0 then -0', 'a b', function() return rank({ 'b', 1, -0.0 }, { 'a', 0, 0 }) end },
+    { '-0 then 0', 'a b', function() return rank({ 'b', 1, 0 }, { 'a', 0, -0.0 }) end },
+    { '-0 among fractions', 'd b c a', function()
+      return rank({ 'a', 0, 0.5 }, { 'b', 1, -0.0 }, { 'c', 2, 0 }, { 'd', 3, -0.5 })
+    end },
+    -- Lua's own whole numbers.
+    { 'two that share a double', 'a b', function()
+      return rank({ 'b', 1, 9007199254740992 }, { 'a', 0, 9007199254740993 })
+    end },
+    { 'two that share a double, the other way', 'a b', function()
+      return rank({ 'b', 1, 9007199254740993 }, { 'a', 0, 9007199254740992 })
+    end },
+    { 'the largest whole number, then 2^63', 'a b', function()
+      return rank({ 'b', 1, 2.0 ^ 63 }, { 'a', 0, math.maxinteger })
+    end },
+    { 'the least whole number, then -2^63', 'a b', function()
+      return rank({ 'b', 1, -(2.0 ^ 63) }, { 'a', 0, math.mininteger })
+    end },
+    { '96, every third NaN', 'true 250013', function() return long(96, 3) end },
+    { '40, every third NaN', 'true 14902', function() return long(40, 3) end },
+    { '128, every second NaN', 'true 563670', function() return long(128, 2) end },
+    { '200, every fifth NaN', 'true 2007400', function() return long(200, 5) end },
+  }) do
+    local ok, got = pcall(case[3])
+    if not ok then got = 'raised ' .. tostring(got) end
+    if case[2] ~= got then
+      FAILURES[#FAILURES + 1] = 'priority: ' .. case[1] .. ': got ' .. got .. ', want ' .. case[2]
+    end
+  end
+end
+
 -- ---- report --------------------------------------------------------
 
 if 0 == #FAILURES then

@@ -14,6 +14,7 @@ const std = @import("std");
 const v = @import("value.zig");
 const t = @import("types.zig");
 const version = @import("version.zig");
+const order = @import("order.zig");
 
 /// PARTIAL MATCH, RECURSING INTO MAPS (§11.1). THIS FUNCTION IS WHAT
 /// "EVERY LEAF" MEANS, and an earlier draft of the canonical did not
@@ -94,7 +95,8 @@ fn rankKey(c: *v.Value) RankKey {
     var key = RankKey{
         .noversion = if (v.isNull(ver)) 1 else 0,
         .ver = .{ 0, 0, 0 },
-        .priority = if (v.isNum(v.get(p, "priority"))) v.asNum(v.get(p, "priority")) else 0,
+        // Read as a band is: what is no number is none given.
+        .priority = order.orderband(v.get(p, "priority")),
         .pos = v.asNum(v.get(c, "pos")),
         .cand = c,
     };

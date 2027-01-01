@@ -587,6 +587,10 @@ host built in code can give one, and each port's own tests hold the
 rule, in the order, in the band the host stamps and in the provider
 pick.
 
+A capability's `priority` (§11.1) is read as a band is. Any number is a
+priority, so `0.5` ranks between `0` and `1`. Text, a boolean, a list, a
+map and `NaN` are no priority, and read as `0`.
+
 Matching is **by ref, or by name across all of that definition's
 instances** (§7) — so `after: "retry"` orders behind every instance of
 `retry`, and `after: "retry$fast"` behind exactly one.

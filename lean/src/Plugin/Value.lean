@@ -493,4 +493,13 @@ def vmap : Value := .map []
 def ofList (xs : List Value) : Value := .list xs
 
 end Value
+
+/-- NaN is no band: it has no place in a sort. -/
+def asBand (band : Float) : Float :=
+  if band.isNaN then 0.0 else band
+
+/-- A band or a priority: what is no number is none given. -/
+def orderBand (x : Value) : Float :=
+  if x.isNum then asBand x.asNum else 0.0
+
 end Plugin

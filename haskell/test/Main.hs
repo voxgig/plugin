@@ -248,6 +248,82 @@ nanBands tally = mapM_ ask cases
           putStrLn ("nan band: " ++ name ++ ": got " ++ got ++ ", want " ++ want)
         else return ()
 
+-- --- capability: a priority JSON cannot state -----------------------
+
+-- | @(ref, pos, priority)@, with 'Nothing' for a provider that states
+-- none.
+priRank :: [(String, Int, Maybe Double)] -> IO String
+priRank given = do
+  ranked <- resolveCapability (VMap [("name", VStr "s")]) (VList (map candidate given))
+  return (unwords [asStr (vget c "ref") | c <- vitems ranked])
+  where
+    candidate (r, pos, priority) =
+      VMap
+        [ ("ref", VStr r)
+        , ("pos", VNum (fromIntegral pos))
+        , ("provides", VMap (("name", VStr "s") : maybe [] (\x -> [("priority", VNum x)]) priority)) ]
+
+-- | Every step-th priority is NaN, in a list long enough for any sort.
+-- The want is worked out here, NaN as 0 and then by place, and the mark
+-- is the same sum in every port.
+priLong :: Int -> Int -> IO String
+priLong count step = do
+  got <- priRank [(ref i, i, Just (given i)) | i <- [0 .. count - 1]]
+  return ((if got == unwords (map ref want) then "true " else "false ") ++ show mark)
+  where
+    key :: Int -> Int
+    key i = if i `mod` step == 0 then 0 else (i * 13) `mod` 40 - 20
+    given :: Int -> Double
+    given i = if i `mod` step == 0 then 0 / 0 else fromIntegral (key i)
+    ref :: Int -> String
+    ref i = "r" ++ show i
+    want :: [Int]
+    want = map snd (sort [(key i, i) | i <- [0 .. count - 1]])
+    mark :: Int
+    mark = sum (zipWith (*) [1 ..] want)
+
+-- | The corpus holds none of these.
+priorities :: IORef Tally -> IO ()
+priorities tally = mapM_ ask cases
+  where
+    nan = 0 / 0 :: Double
+    inf = 1 / 0 :: Double
+    n :: Double -> Maybe Double
+    n = Just
+    cases =
+      [ ("NaN then -1", "b a", priRank [("a", 0, n nan), ("b", 1, n (-1))])
+      , ("NaN then 1", "a b", priRank [("a", 0, n nan), ("b", 1, n 1)])
+      , ("1 then NaN", "b a", priRank [("a", 0, n 1), ("b", 1, n nan)])
+      , ("-1 then NaN", "a b", priRank [("a", 0, n (-1)), ("b", 1, n nan)])
+      , ("NaN twice", "a b", priRank [("b", 1, n nan), ("a", 0, n nan)])
+      , ("NaN and none", "a b", priRank [("b", 1, n nan), ("a", 0, Nothing)])
+      , ("none and NaN", "a b", priRank [("b", 1, Nothing), ("a", 0, n nan)])
+      , ("1, NaN, -1", "c b a", priRank [("a", 0, n 1), ("b", 1, n nan), ("c", 2, n (-1))])
+      , ("infinite then 1e308", "b a", priRank [("a", 0, n inf), ("b", 1, n 1e308)])
+      , ("1e308 then infinite", "a b", priRank [("a", 0, n 1e308), ("b", 1, n inf)])
+      , ("-1e308 then -infinite", "b a", priRank [("a", 0, n (-1e308)), ("b", 1, n (-inf))])
+      , ("-infinite then -1e308", "a b", priRank [("a", 0, n (-inf)), ("b", 1, n (-1e308))])
+      , ("infinite twice", "a b", priRank [("b", 1, n inf), ("a", 0, n inf)])
+      , ("-infinite twice", "a b", priRank [("b", 1, n (-inf)), ("a", 0, n (-inf))])
+      , ("infinite then -infinite", "b a", priRank [("a", 0, n inf), ("b", 1, n (-inf))])
+      , ("-infinite then infinite", "a b", priRank [("a", 0, n (-inf)), ("b", 1, n inf)])
+      , ("0 then -0", "a b", priRank [("b", 1, n (-0.0)), ("a", 0, n 0)])
+      , ("-0 then 0", "a b", priRank [("b", 1, n 0), ("a", 0, n (-0.0))])
+      , ( "-0 among fractions", "d b c a"
+        , priRank [("a", 0, n 0.5), ("b", 1, n (-0.0)), ("c", 2, n 0), ("d", 3, n (-0.5))] )
+      , ("96, every third NaN", "true 250013", priLong 96 3)
+      , ("40, every third NaN", "true 14902", priLong 40 3)
+      , ("128, every second NaN", "true 563670", priLong 128 2)
+      , ("200, every fifth NaN", "true 2007400", priLong 200 5) ]
+    ask :: (String, String, IO String) -> IO ()
+    ask (name, want, run) = do
+      got <- run
+      if got /= want
+        then do
+          modifyIORef' tally (\t -> t {tFailures = tFailures t + 1})
+          putStrLn ("priority: " ++ name ++ ": got " ++ got ++ ", want " ++ want)
+        else return ()
+
 main :: IO ()
 main = do
   cor <- loadCorpus
@@ -266,6 +342,7 @@ main = do
 
   coverage cor tally
   nanBands tally
+  priorities tally
 
   t <- readIORef tally
   if tEntries t == 0

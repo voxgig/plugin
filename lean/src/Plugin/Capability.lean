@@ -75,11 +75,11 @@ def rankKey (c : Value) : PluginM RankKey := do
         let parsed ← parseVersion ver
         pure [-(parsed.idx 0).asNum, -(parsed.idx 1).asNum, -(parsed.idx 2).asNum]
       catch _ => pure [0.0, 0.0, 0.0]
-  let pr := p.get "priority"
   return {
     noVersion := if ver.isNull then 1 else 0,
     ver := negated,
-    priority := if pr.isNum then pr.asNum else 0.0,
+    -- Read as a band is: what is no number is none given.
+    priority := orderBand (p.get "priority"),
     pos := (c.get "pos").asNum,
     cand := c }
 

@@ -1685,9 +1685,14 @@ requires: [{ name: 'store', range: '2.1',
 
   **When several match, one is selected, deterministically.** Rank the
   matching live providers by: highest `version` first, then lowest
-  **`priority`** — an integer on the `provides` entry, default 0 —
+  **`priority`** — a number on the `provides` entry, default 0 —
   then declaration position `pos` (§4 rule 4) ascending. The first is
   bound, and `inst.capability(name)` returns it.
+
+  A priority is read as a band is (§7): any number, and text, a
+  boolean, a list, a map and NaN are no priority, and read as 0. So the
+  rank is a total order in every port, and a priority of `0.5` ranks
+  between `0` and `1`.
 
   `priority` is a field on the capability rather than §7's `order`
   band, because bands live on *point bindings*: a provider may have
@@ -2146,7 +2151,7 @@ disagrees with it is wrong.
 > **The corpus is in omni's format; the runners are not omni yet.** The
 > entry fields, the `set` groups and the sentinels here are omni's, and
 > `make omni-check` proves the committed corpus runs green under omni's
-> own runner — 639 entries, 19 sections. But every port still ships a
+> own runner — 669 entries, 19 sections. But every port still ships a
 > hand-written runner for it. [`docs/ADR.md`](../ADR.md) ADR-3 records
 > what moved, what did not, and the dependency question the migration has
 > to answer first.

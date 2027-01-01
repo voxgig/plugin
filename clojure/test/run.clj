@@ -264,6 +264,72 @@
                :when (not= want got)]
            (str "nan band: " nm ": got " got ", want " want)))))
 
+;; A priority JSON cannot state, so the corpus holds none of these.
+(defn- priorities []
+  (let [nan Double/NaN
+        inf Double/POSITIVE_INFINITY
+        -inf Double/NEGATIVE_INFINITY
+        rank (fn [& given]
+               (str/join
+                " " (map #(get % "ref")
+                         (cap/resolve-capability
+                          {"name" "s"}
+                          (vec (for [[ref pos & priority] given]
+                                 {"ref" ref "pos" pos
+                                  "provides" (cond-> {"name" "s"}
+                                               (seq priority) (assoc "priority" (first priority)))}))))))
+        ;; Every step-th priority is NaN, in a list long enough for any sort.
+        ;; The want is worked out here, NaN as 0 and then by place, and the
+        ;; mark is the same sum in every port.
+        long (fn [n step]
+               (let [nan? #(zero? (mod % step))
+                     key #(- (mod (* % 13) 40) 20)
+                     want (sort-by (juxt #(if (nan? %) 0 (key %)) identity) (range n))]
+                 [(= (apply rank (for [i (range n)] [(str "r" i) i (if (nan? i) nan (key i))]))
+                     (str/join " " (map #(str "r" %) want)))
+                  (reduce + (map-indexed #(* (inc %1) %2) want))]))
+        whole 9007199254740992
+        huge (bigint (.pow (biginteger 10) 400))
+        cases [["NaN then -1" "b a" #(rank ["a" 0 nan] ["b" 1 -1])]
+               ["NaN then 1" "a b" #(rank ["a" 0 nan] ["b" 1 1])]
+               ["1 then NaN" "b a" #(rank ["a" 0 1] ["b" 1 nan])]
+               ["-1 then NaN" "a b" #(rank ["a" 0 -1] ["b" 1 nan])]
+               ["NaN twice" "a b" #(rank ["b" 1 nan] ["a" 0 nan])]
+               ["NaN and none" "a b" #(rank ["b" 1 nan] ["a" 0])]
+               ["none and NaN" "a b" #(rank ["b" 1] ["a" 0 nan])]
+               ["1, NaN, -1" "c b a" #(rank ["a" 0 1] ["b" 1 nan] ["c" 2 -1])]
+               ["infinite then 1e308" "b a" #(rank ["a" 0 inf] ["b" 1 1e308])]
+               ["1e308 then infinite" "a b" #(rank ["a" 0 1e308] ["b" 1 inf])]
+               ["-1e308 then -infinite" "b a" #(rank ["a" 0 -1e308] ["b" 1 -inf])]
+               ["-infinite then -1e308" "a b" #(rank ["a" 0 -inf] ["b" 1 -1e308])]
+               ["infinite twice" "a b" #(rank ["b" 1 inf] ["a" 0 inf])]
+               ["-infinite twice" "a b" #(rank ["b" 1 -inf] ["a" 0 -inf])]
+               ["infinite then -infinite" "b a" #(rank ["a" 0 inf] ["b" 1 -inf])]
+               ["-infinite then infinite" "a b" #(rank ["a" 0 -inf] ["b" 1 inf])]
+               ["0 then -0" "a b" #(rank ["b" 1 -0.0] ["a" 0 0])]
+               ["-0 then 0" "a b" #(rank ["b" 1 0] ["a" 0 -0.0])]
+               ["-0 among fractions" "d b c a" #(rank ["a" 0 0.5] ["b" 1 -0.0] ["c" 2 0] ["d" 3 -0.5])]
+               ;; Clojure's own number types.
+               ["two that share a double" "a b" #(rank ["b" 1 whole] ["a" 0 (inc whole)])]
+               ["two that share a double, the other way" "a b" #(rank ["b" 1 (inc whole)] ["a" 0 whole])]
+               ["a ratio" "c b a" #(rank ["a" 0 1] ["b" 1 1/2] ["c" 2])]
+               ["a ratio below none" "b a" #(rank ["a" 0] ["b" 1 -1/3])]
+               ["a BigDecimal" "c b a" #(rank ["a" 0 1] ["b" 1 0.5M] ["c" 2 0.25M])]
+               ["a BigInt past a double, twice" "a b" #(rank ["b" 1 huge] ["a" 0 (* 10 huge)])]
+               ["a BigInt past a double, then 1e308" "b a" #(rank ["a" 0 huge] ["b" 1 1e308])]
+               ["an int, a float, a short and a byte" "d c b a"
+                #(rank ["a" 0 (int 4)] ["b" 1 (float 3)] ["c" 2 (short 2)] ["d" 3 (byte 1)])]
+               ["a BigInteger and an atomic" "b a"
+                #(rank ["a" 0 (biginteger 7)] ["b" 1 (java.util.concurrent.atomic.AtomicLong. 3)])]
+               ["96, every third NaN" [true 250013] #(long 96 3)]
+               ["40, every third NaN" [true 14902] #(long 40 3)]
+               ["128, every second NaN" [true 563670] #(long 128 2)]
+               ["200, every fifth NaN" [true 2007400] #(long 200 5)]]]
+    (vec (for [[nm want run] cases
+               :let [got (try (run) (catch Throwable e (str "raised " (.getSimpleName (class e)))))]
+               :when (not= want got)]
+           (str "priority: " nm ": got " got ", want " want)))))
+
 (defn -main [& _]
   (let [spec (corpus/corpus)
         all (subjects)
@@ -271,7 +337,7 @@
                       {:failures [] :entries 0}
                       all)
         failures (concat (:failures state) (coverage spec (:entries state)) (native)
-                         (ratio-band) (nearest-ratio) (past-range) (nan-band))]
+                         (ratio-band) (nearest-ratio) (past-range) (nan-band) (priorities))]
     (if (empty? failures)
       (do (println (str "clojure: " (:entries state) " corpus entries across "
                         (count all) " sections, all pass"))

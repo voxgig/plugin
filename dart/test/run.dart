@@ -145,6 +145,87 @@ void nanBand() {
   }
 }
 
+// A priority JSON cannot state, so the corpus holds none of these.
+void priorities() {
+  const nan = double.nan;
+  const inf = double.infinity;
+
+  String rank(List<List<dynamic>> given) => [
+        for (final c in p.resolveCapability({'name': 's'}, [
+          for (final one in given)
+            {
+              'ref': one[0],
+              'pos': one[1],
+              'provides': {'name': 's', if (2 < one.length) 'priority': one[2]},
+            }
+        ]))
+          c['ref']
+      ].join(' ');
+
+  // Every step-th priority is NaN, in a list long enough for any sort. The
+  // want is worked out here, NaN as 0 and then by place, and the mark is
+  // the same sum in every port.
+  String long(int count, int step) {
+    int key(int i) => 0 == i % step ? 0 : (i * 13) % 40 - 20;
+    final want = [for (var i = 0; i < count; i++) i]
+      ..sort((a, b) => key(a) != key(b) ? key(a) - key(b) : a - b);
+    var mark = 0;
+    for (var place = 0; place < count; place++) {
+      mark += (place + 1) * want[place];
+    }
+    final got = rank([
+      for (var i = 0; i < count; i++) ['r$i', i, 0 == i % step ? nan : key(i)]
+    ]);
+    return '${got == [for (final pos in want) 'r$pos'].join(' ')} $mark';
+  }
+
+  final cases = <List<dynamic>>[
+    ['NaN then -1', 'b a', () => rank([['a', 0, nan], ['b', 1, -1]])],
+    ['NaN then 1', 'a b', () => rank([['a', 0, nan], ['b', 1, 1]])],
+    ['1 then NaN', 'b a', () => rank([['a', 0, 1], ['b', 1, nan]])],
+    ['-1 then NaN', 'a b', () => rank([['a', 0, -1], ['b', 1, nan]])],
+    ['NaN twice', 'a b', () => rank([['b', 1, nan], ['a', 0, nan]])],
+    ['NaN and none', 'a b', () => rank([['b', 1, nan], ['a', 0]])],
+    ['none and NaN', 'a b', () => rank([['b', 1], ['a', 0, nan]])],
+    ['1, NaN, -1', 'c b a', () => rank([['a', 0, 1], ['b', 1, nan], ['c', 2, -1]])],
+    ['infinite then 1e308', 'b a', () => rank([['a', 0, inf], ['b', 1, 1e308]])],
+    ['1e308 then infinite', 'a b', () => rank([['a', 0, 1e308], ['b', 1, inf]])],
+    ['-1e308 then -infinite', 'b a', () => rank([['a', 0, -1e308], ['b', 1, -inf]])],
+    ['-infinite then -1e308', 'a b', () => rank([['a', 0, -inf], ['b', 1, -1e308]])],
+    ['infinite twice', 'a b', () => rank([['b', 1, inf], ['a', 0, inf]])],
+    ['-infinite twice', 'a b', () => rank([['b', 1, -inf], ['a', 0, -inf]])],
+    ['infinite then -infinite', 'b a', () => rank([['a', 0, inf], ['b', 1, -inf]])],
+    ['-infinite then infinite', 'a b', () => rank([['a', 0, -inf], ['b', 1, inf]])],
+    ['0 then -0', 'a b', () => rank([['b', 1, -0.0], ['a', 0, 0]])],
+    ['-0 then 0', 'a b', () => rank([['b', 1, 0], ['a', 0, -0.0]])],
+    ['0.0 then -0', 'a b', () => rank([['b', 1, -0.0], ['a', 0, 0.0]])],
+    ['-0 among fractions', 'd b c a',
+      () => rank([['a', 0, 0.5], ['b', 1, -0.0], ['c', 2, 0], ['d', 3, -0.5]])],
+    // Dart's own whole numbers, and one that is no `num`.
+    ['two that share a double', 'a b',
+      () => rank([['b', 1, 9007199254740992], ['a', 0, 9007199254740993]])],
+    ['two that share a double, the other way', 'a b',
+      () => rank([['b', 1, 9007199254740993], ['a', 0, 9007199254740992]])],
+    ['the largest whole number, then 2^63', 'a b',
+      () => rank([['b', 1, 9223372036854775808.0], ['a', 0, 9223372036854775807]])],
+    ['a BigInt', 'd b c a',
+      () => rank([['a', 0, 0.5], ['b', 1, BigInt.from(5)], ['c', 2, 0], ['d', 3, -0.5]])],
+    ['96, every third NaN', 'true 250013', () => long(96, 3)],
+    ['40, every third NaN', 'true 14902', () => long(40, 3)],
+    ['128, every second NaN', 'true 563670', () => long(128, 2)],
+    ['200, every fifth NaN', 'true 2007400', () => long(200, 5)],
+  ];
+  for (final c in cases) {
+    String got;
+    try {
+      got = (c[2] as String Function())();
+    } catch (e) {
+      got = 'raised $e';
+    }
+    if (c[1] != got) failures.add('priority: ${c[0]}: got $got, want ${c[1]}');
+  }
+}
+
 void main() {
   final spec = corpus.corpus();
 
@@ -232,6 +313,7 @@ void main() {
 
   minusZero();
   nanBand();
+  priorities();
 
   if (failures.isEmpty) {
     print('dart: $ranEntries corpus entries across $ranSections sections, '

@@ -1,7 +1,10 @@
 package plugin
 
 import (
+	"bytes"
 	"encoding/json"
+	"errors"
+	"reflect"
 	"sort"
 	"strconv"
 	"strings"
@@ -10,8 +13,39 @@ import (
 type Provided struct {
 	Name     string         `json:"name"`
 	Version  string         `json:"version,omitempty"`
-	Priority *int           `json:"priority,omitempty"`
+	Priority *float64       `json:"priority,omitempty"`
 	Attrs    map[string]any `json:"attrs,omitempty"`
+}
+
+// UnmarshalJSON reads a priority that is no number as none given, where
+// the decoder alone would refuse the document. It decodes every other
+// field itself, and its error for one names the field as it did.
+func (p *Provided) UnmarshalJSON(data []byte) error {
+	type plain Provided
+	doc := struct {
+		*plain
+		Priority json.RawMessage `json:"priority"`
+	}{plain: (*plain)(p)}
+
+	err := json.Unmarshal(data, &doc)
+
+	var kind *json.UnmarshalTypeError
+	if errors.As(err, &kind) {
+		kind.Struct = "Provided"
+		kind.Field = strings.TrimPrefix(kind.Field, "plain.")
+		if reflect.TypeOf(doc) == kind.Type {
+			kind.Struct, kind.Type = "", reflect.TypeOf(*p)
+		}
+	}
+
+	if nil != doc.Priority {
+		p.Priority = nil
+		if f, ok := jsonnumber(string(bytes.TrimSpace(doc.Priority))); ok {
+			p.Priority = &f
+		}
+	}
+
+	return err
 }
 
 type Required struct {
@@ -66,11 +100,12 @@ func ResolveCapability(req Required, candidates []Candidate) []Candidate {
 	return hits
 }
 
-func priorityof(p Provided) int {
+// A priority is read as a band is: NaN is none given.
+func priorityof(p Provided) float64 {
 	if nil == p.Priority {
 		return 0
 	}
-	return *p.Priority
+	return asband(*p.Priority)
 }
 
 func Matches(req Required, prov Provided) bool {

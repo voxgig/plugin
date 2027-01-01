@@ -19,10 +19,10 @@ in the value model — `Integer.valueOf(1).equals(Double.valueOf(1))` is
 false, and one stray boxed int would fail a corpus entry with a message
 that looks like a logic bug. `Types.asint` is the *reader* for the place
 that needs an integer (a `$MERGE: {deep: n}`), and it returns null for
-anything that is not an integral `Double`. A band is the exception:
-`Types.bandof` takes any `Number`, because a host builds its document
-from Java's own types and an `Integer` band read as 0 orders wrongly
-without a word. NaN is the one number it reads as 0: it has no place in a
+anything that is not an integral `Double`. A band is the exception, and
+a capability's priority with it: `Types.bandof` takes any `Number`,
+because a host builds its document from Java's own types and an
+`Integer` band read as 0 orders wrongly without a word. NaN is the one number it reads as 0: it has no place in a
 sort, and `List.sort` can throw on a long list that holds one.
 
 **Every map is a `TreeMap`.** `Json.parse` builds them, `Types.newmap`
