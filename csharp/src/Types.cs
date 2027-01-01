@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Numerics;
 
 namespace Voxgig.Plugin
 {
@@ -91,9 +92,12 @@ namespace Voxgig.Plugin
         {
             switch (value)
             {
+                case ulong whole:
+                    return Nearest(new BigInteger(whole), BigInteger.One);
+                case decimal exact:
+                    return OfDecimal(exact);
                 case double _:
                 case float _:
-                case decimal _:
                 case sbyte _:
                 case byte _:
                 case short _:
@@ -101,11 +105,44 @@ namespace Voxgig.Plugin
                 case int _:
                 case uint _:
                 case long _:
-                case ulong _:
                     return Convert.ToDouble(value, CultureInfo.InvariantCulture);
                 default:
                     return 0;
             }
+        }
+
+        // Convert.ToDouble is a step off the nearest double for some
+        // ulong and decimal values, so these two are rounded here.
+        private static double OfDecimal(decimal exact)
+        {
+            var bits = decimal.GetBits(exact);
+            var whole = (new BigInteger((uint)bits[2]) << 64)
+                | (new BigInteger((uint)bits[1]) << 32)
+                | new BigInteger((uint)bits[0]);
+            if (whole.IsZero)
+            {
+                return 0;
+            }
+            var nearest = Nearest(whole, BigInteger.Pow(10, (bits[3] >> 16) & 0xFF));
+            return 0 > bits[3] ? -nearest : nearest;
+        }
+
+        // The double nearest p/q, half to even, for 0 <= p and 0 < q whose
+        // quotient is far inside a double's range.
+        private static double Nearest(BigInteger p, BigInteger q)
+        {
+            if (p.IsZero)
+            {
+                return 0;
+            }
+            var shift = 55 - (int)(p.GetBitLength() - q.GetBitLength());
+            var quo = BigInteger.DivRem(0 < shift ? p << shift : p, 0 < shift ? q : q << -shift, out var rem);
+            var extra = (int)quo.GetBitLength() - 53;
+            var head = (long)(quo >> extra);
+            var low = quo & ((BigInteger.One << extra) - 1);
+            var half = BigInteger.One << (extra - 1);
+            var up = low > half || (low == half && (!rem.IsZero || 1 == (head & 1)));
+            return Math.ScaleB((double)(up ? head + 1 : head), extra - shift);
         }
 
         /// <summary>

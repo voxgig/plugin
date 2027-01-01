@@ -54,12 +54,41 @@
   [v]
   (not (or (nil? v) (false? v))))
 
+(defn- nearest-double
+  "The double nearest p/q, half to even, for 0 < p and 0 < q. `double` of a
+  ratio rounds to sixteen digits first, which is a step off for some."
+  [^java.math.BigInteger p ^java.math.BigInteger q]
+  (let [gap (- (.bitLength p) (.bitLength q))]
+    (cond
+      (< 1025 gap) Double/POSITIVE_INFINITY
+      (< gap -1076) 0.0
+      :else
+      (let [shift (int (- 55 gap))
+            ^java.math.BigInteger top (if (pos? shift) (.shiftLeft p shift) p)
+            ^java.math.BigInteger bottom (if (pos? shift) q (.shiftLeft q (- shift)))
+            ^"[Ljava.math.BigInteger;" parts (.divideAndRemainder top bottom)
+            ^java.math.BigInteger quo (aget parts 0)
+            ^java.math.BigInteger rem (aget parts 1)
+            ;; No double has a bit below 2^-1074.
+            extra (int (max (- (.bitLength quo) 53) (- shift 1074)))
+            head (.shiftRight quo extra)
+            half (.compareTo (.subtract quo (.shiftLeft head extra))
+                             (.shiftLeft java.math.BigInteger/ONE (dec extra)))
+            up (or (pos? half) (and (zero? half) (or (pos? (.signum rem)) (.testBit head 0))))
+            kept (if up (.add head java.math.BigInteger/ONE) head)]
+        (Math/scalb (.doubleValue kept) (int (- extra shift)))))))
+
 (defn band-of
   "Any number, as the double the canonical takes it for: `true` and
   `\"2\"` are not bands, and clojure's `number?` excludes both. NaN is no
   band: it has no place in a sort."
   [v]
-  (let [n (if (number? v) (double v) 0.0)]
+  (let [n (cond
+            (ratio? v) (let [p (numerator v)
+                             near (nearest-double (.abs (biginteger p)) (biginteger (denominator v)))]
+                         (if (neg? p) (- near) near))
+            (number? v) (double v)
+            :else 0.0)]
     (if (Double/isNaN n) 0.0 n)))
 
 (defn stable-sort-by

@@ -30,7 +30,7 @@ defmodule Run do
         run_section(spec, name, subjects, failures, entries)
       end)
 
-    failures = failures ++ coverage(spec, entries) ++ native() ++ surrogates() ++ pastrange() ++ pastbands()
+    failures = failures ++ coverage(spec, entries) ++ native() ++ surrogates() ++ pastrange() ++ pastbands() ++ nearest()
     report(failures, entries, length(sections()))
   end
 
@@ -257,6 +257,70 @@ defmodule Run do
     |> add("A" != pick.(-vast, -huge), "past bands: -10^401 and -10^400 pick #{inspect(pick.(-vast, -huge))}")
     |> add("A" != pick.(past, huge), "past bands: 2^1024 and 10^400 pick #{inspect(pick.(past, huge))}")
     |> add("A" != pick.(huge, 1.7976931348623157e308), "past bands: 10^400 does not win over the greatest double")
+  end
+
+  # A whole number a host gives is read as the double nearest it, half to
+  # even. The oracle rounds with integers and lays the double out in bits.
+  defp nearest do
+    picked = [
+      Integer.pow(2, 64) + Integer.pow(2, 53) + Integer.pow(2, 11) + 1,
+      Integer.pow(2, 64) + Integer.pow(2, 11) + 1,
+      Integer.pow(2, 64) + Integer.pow(2, 63) + Integer.pow(2, 11) + 1,
+      Integer.pow(2, 117) + Integer.pow(2, 64) + 1,
+      Integer.pow(2, 63) + Integer.pow(2, 10) + 1,
+      Integer.pow(2, 54) + 3,
+      Integer.pow(2, 53) + 1,
+      Integer.pow(2, 53) + 3,
+      Integer.pow(2, 1024) - Integer.pow(2, 970) - 1
+    ]
+
+    spread =
+      for bits <- 54..1023, step <- [-1, 0, 1] do
+        shift = bits - 53
+        head = Integer.pow(2, 52) + rem(bits * 2_654_435_761, Integer.pow(2, 52))
+        head * Integer.pow(2, shift) + Integer.pow(2, shift - 1) + step
+      end
+
+    wrong =
+      Enum.filter(picked ++ spread, fn n ->
+        double = rounded(n)
+        not (tied(n, double) and tied(-n, -double))
+      end)
+
+    # Halfway to 2^1024 rounds to it, which is past every double.
+    edge = Integer.pow(2, 1024) - Integer.pow(2, 970)
+
+    []
+    |> add([] != wrong,
+      "nearest: #{length(wrong)} whole numbers are not read as the double nearest, the first #{inspect(List.first(wrong))}")
+    |> add(not (tied(edge, Integer.pow(2, 1024)) and tied(-edge, -Integer.pow(2, 1024))),
+      "nearest: the whole number halfway to 2^1024 is not read as one past every double")
+  end
+
+  defp tied(first, second) do
+    bands = fn a, b ->
+      Plugin.resolve_order([
+        %{ref: "a", pos: 0, order: %{"band" => a}},
+        %{ref: "b", pos: 1, order: %{"band" => b}}
+      ])
+    end
+
+    ["a", "b"] == bands.(first, second) and ["a", "b"] == bands.(second, first)
+  end
+
+  defp rounded(n) do
+    shift = length(Integer.digits(n, 2)) - 53
+    unit = Integer.pow(2, shift)
+    head = div(n, unit)
+    rest = rem(n, unit)
+    half = div(unit, 2)
+    up = rest > half or (rest == half and 1 == rem(head, 2))
+    kept = if up, do: head + 1, else: head
+    carried = kept == Integer.pow(2, 53)
+    fraction = if carried, do: 0, else: kept - Integer.pow(2, 52)
+    exponent = shift + 52 + 1023 + if(carried, do: 1, else: 0)
+    <<double::float>> = <<0::1, exponent::11, fraction::52>>
+    double
   end
 
   defp add(list, true, message), do: list ++ [message]

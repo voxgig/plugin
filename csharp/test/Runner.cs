@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
+using System.Numerics;
 using Voxgig.Plugin;
 
 namespace Voxgig.Plugin.Test
@@ -111,6 +113,171 @@ namespace Voxgig.Plugin.Test
                 map[(string)given[i]] = given[i + 1];
             }
             return map;
+        }
+
+        // The exact value of a finite double, as num / den.
+        private static void Exact(double x, out BigInteger num, out BigInteger den)
+        {
+            var bits = BitConverter.DoubleToInt64Bits(x);
+            var exp = (int)((bits >> 52) & 0x7FF);
+            var mant = new BigInteger(bits & 0xFFFFFFFFFFFFFL);
+            if (0 != exp)
+            {
+                mant += BigInteger.One << 52;
+            }
+            var e = (0 == exp ? 1 : exp) - 1075;
+            num = 0 <= e ? mant << e : mant;
+            den = 0 <= e ? BigInteger.One : BigInteger.One << -e;
+            if (0 > bits)
+            {
+                num = -num;
+            }
+        }
+
+        // Is a nearer p/q than b is, or as near with an even last bit?
+        private static bool Nearer(double a, double b, BigInteger p, BigInteger q)
+        {
+            Exact(a, out var an, out var ad);
+            Exact(b, out var bn, out var bd);
+            var aerr = BigInteger.Abs(p * ad - an * q) * bd;
+            var berr = BigInteger.Abs(p * bd - bn * q) * ad;
+            var even = 0 == (BitConverter.DoubleToInt64Bits(a) & 1);
+            return aerr < berr || (aerr == berr && even);
+        }
+
+        // The oracle's own nearest double of p/q: it walks from a guess to
+        // the double no neighbour beats, judging by exact arithmetic.
+        private static double NearestOf(BigInteger p, BigInteger q)
+        {
+            var x = (double)p / (double)q;
+            for (var i = 0; i < 64; i++)
+            {
+                var lo = Math.BitDecrement(x);
+                var hi = Math.BitIncrement(x);
+                if (Nearer(lo, x, p, q) && !Nearer(x, lo, p, q))
+                {
+                    x = lo;
+                }
+                else if (Nearer(hi, x, p, q) && !Nearer(x, hi, p, q))
+                {
+                    x = hi;
+                }
+                else
+                {
+                    return x;
+                }
+            }
+            return double.NaN;
+        }
+
+        // A ulong or a decimal is read as the double nearest it, in every
+        // culture. The corpus cannot state one: no JSON reader gives either.
+        private static void NearestBands()
+        {
+            var given = new List<(object Band, BigInteger P, BigInteger Q)>();
+            void Whole(ulong u)
+            {
+                given.Add((u, new BigInteger(u), BigInteger.One));
+                given.Add(((decimal)u, new BigInteger(u), BigInteger.One));
+                given.Add((-(decimal)u, -new BigInteger(u), BigInteger.One));
+            }
+            void Scaled(string digits, int scale)
+            {
+                var whole = BigInteger.Parse(digits, CultureInfo.InvariantCulture);
+                var lo = unchecked((int)(uint)(whole & uint.MaxValue));
+                var mid = unchecked((int)(uint)((whole >> 32) & uint.MaxValue));
+                var hi = unchecked((int)(uint)((whole >> 64) & uint.MaxValue));
+                var den = BigInteger.Pow(10, scale);
+                given.Add((new decimal(lo, mid, hi, false, (byte)scale), whole, den));
+                given.Add((new decimal(lo, mid, hi, true, (byte)scale), -whole, den));
+            }
+
+            foreach (var u in new ulong[]
+            {
+                9223372036854776833UL, 9223372036854775808UL, 9223372036854775809UL,
+                9223372036854776832UL, 9223372036854777856UL, 18446744073709551615UL,
+                18446744073709550591UL, 18446744073709550592UL, 18446744073709550593UL,
+                9007199254740993UL, 9007199254740995UL, 0UL, 1UL,
+            })
+            {
+                Whole(u);
+            }
+            var seed = 88172645463325252UL;
+            for (var i = 0; i < 400; i++)
+            {
+                seed ^= seed << 13;
+                seed ^= seed >> 7;
+                seed ^= seed << 17;
+                var head = (seed >> 11) | (1UL << 52);
+                foreach (var step in new ulong[] { 1023UL, 1024UL, 1025UL })
+                {
+                    Whole((head << 11) + step);
+                }
+                Whole(seed);
+            }
+            foreach (var digits in new[]
+            {
+                "79228162514264337593543950335", "79228162514264337593543950334",
+                "18455751272964294657", "36911502545928589313", "9007199254740993",
+                "1", "3", "10000000000000001", "12345678901234567890123456789",
+                "1000000000000000055511151231", "2999999999999999888977697537",
+            })
+            {
+                foreach (var scale in new[] { 0, 1, 2, 9, 17, 27, 28 })
+                {
+                    Scaled(digits, scale);
+                }
+            }
+
+            var comma = (CultureInfo)CultureInfo.InvariantCulture.Clone();
+            comma.NumberFormat.NumberDecimalSeparator = ",";
+            comma.NumberFormat.NumberGroupSeparator = ".";
+            comma.NumberFormat.NegativeSign = "~";
+            var cultures = new List<CultureInfo> { CultureInfo.CurrentCulture, comma };
+            foreach (var name in new[] { "tr-TR", "de-DE" })
+            {
+                try
+                {
+                    cultures.Add(CultureInfo.GetCultureInfo(name));
+                }
+                catch (CultureNotFoundException)
+                {
+                    Console.WriteLine("skip - nearest band in " + name + ": this runtime has no such culture");
+                }
+            }
+
+            var start = CultureInfo.CurrentCulture;
+            foreach (var culture in cultures)
+            {
+                var wrong = 0;
+                string first = null;
+                CultureInfo.CurrentCulture = culture;
+                try
+                {
+                    foreach (var g in given)
+                    {
+                        var want = NearestOf(g.P, g.Q);
+                        if ("a b" != NanOrder("a", 0, g.Band, "b", 1, want)
+                            || "a b" != NanOrder("a", 0, want, "b", 1, g.Band))
+                        {
+                            wrong++;
+                            first = first ?? (g.Band.GetType().Name + " "
+                                + Convert.ToString(g.Band, CultureInfo.InvariantCulture));
+                        }
+                    }
+                }
+                finally
+                {
+                    CultureInfo.CurrentCulture = start;
+                }
+                if (0 < wrong)
+                {
+                    FAILURES.Add("nearest band: " + wrong + " of " + given.Count
+                        + " are not read as the double nearest, the first " + first
+                        + ", in the culture \"" + culture.Name + "\" whose decimal point is \""
+                        + culture.NumberFormat.NumberDecimalSeparator + "\"");
+                }
+            }
         }
 
         private static string NanOrder(params object[] given)
@@ -345,6 +512,7 @@ namespace Voxgig.Plugin.Test
 
             HostBands();
             NanBands();
+            NearestBands();
 
             // ---- coverage ---------------------------------------------
             //

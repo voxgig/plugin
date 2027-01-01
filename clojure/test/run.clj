@@ -133,6 +133,59 @@
       (not= ["c" "b" "a"] (vec order))
       (conj (str "native: a ratio band orders as " (vec order))))))
 
+;; A ratio is read as the double nearest it. The oracle walks from a guess
+;; to the double no neighbour beats, judging by exact arithmetic.
+(defn- exact [^double x]
+  (let [bd (BigDecimal. x)]
+    (/ (bigint (.unscaledValue bd)) (bigint (.pow java.math.BigInteger/TEN (.scale bd))))))
+
+(defn- nearest-of [r]
+  (let [err (fn [x] (let [d (- r (exact x))] (if (neg? d) (- d) d)))
+        even (fn [^double x] (even? (Double/doubleToLongBits x)))
+        better (fn [a b] (let [ea (err a) eb (err b)]
+                           (or (< ea eb) (and (= ea eb) (even a) (not (even b))))))]
+    (loop [x (double r) n 0]
+      (let [lo (Math/nextDown (double x)) hi (Math/nextUp (double x))]
+        (cond
+          (< 64 n) Double/NaN
+          (better lo x) (recur lo (inc n))
+          (better hi x) (recur hi (inc n))
+          :else x)))))
+
+(defn- nearest-ratio []
+  (let [tied? (fn [a b]
+                (= ["a" "b"] (vec (p/resolve-order [{:ref "a" :pos 0 :order {"band" a}}
+                                                     {:ref "b" :pos 1 :order {"band" b}}]))))
+        same? (fn [r want] (and (tied? r want) (tied? want r)))
+        two (fn [n] (bigint (.pow (biginteger 2) (int n))))
+        spread (concat
+                (for [bits (range 54 1000 3)
+                      :let [n (+ (two bits) (mod (* bits 2654435761) 1099511627776))
+                            n (if (zero? (mod n 3)) (inc n) n)]
+                      r [(/ n 3) (/ (- n) 3) (/ 1 n) (/ n 7)]]
+                  r)
+                ;; Below 2^-1022 a double keeps fewer bits.
+                (for [k (range 1 200) r [(/ k (* 3 (two 1074))) (/ (inc (* 2 k)) (two 1075))]]
+                  r))
+        wrong (vec (remove #(same? % (nearest-of %)) spread))
+        edge (- (two 1025) (two 971))
+        past (/ (bigint (.pow (biginteger 10) 400)) 3)
+        edges [[(/ (dec edge) 2) Double/MAX_VALUE "the ratio a half below halfway to 2^1024"]
+               [(/ (inc edge) 2) Double/POSITIVE_INFINITY "the ratio a half above halfway to 2^1024"]
+               [past Double/POSITIVE_INFINITY "a ratio past every double"]
+               [(- past) Double/NEGATIVE_INFINITY "a ratio below every double"]
+               [(/ 1 (two 1075)) 0.0 "half the least double"]
+               [(/ 3 (two 1076)) Double/MIN_VALUE "three quarters of the least double"]
+               [(/ 3 (two 1075)) (* 2 Double/MIN_VALUE) "one and a half of the least double"]
+               [(/ 1 (bigint (.pow (biginteger 10) 400))) 0.0 "a ratio nearer zero than any double"]
+               [(/ -1 (bigint (.pow (biginteger 10) 400))) 0.0 "a negative ratio nearer zero than any double"]]]
+    (into (cond-> []
+            (seq wrong)
+            (conj (str "nearest: " (count wrong) " of " (count spread)
+                       " ratios are not read as the double nearest, the first " (first wrong))))
+          (for [[r want what] edges :when (not (same? r want))]
+            (str "nearest: " what " is not read as " want)))))
+
 ;; JSON cannot state an infinite number, so the corpus holds none.
 (defn- past-range []
   (let [value #(get-in (p/apply-env {"env" {"VOXGIG_PLUGIN_R_N" %} "refs" ["r"]})
@@ -218,7 +271,7 @@
                       {:failures [] :entries 0}
                       all)
         failures (concat (:failures state) (coverage spec (:entries state)) (native)
-                         (ratio-band) (past-range) (nan-band))]
+                         (ratio-band) (nearest-ratio) (past-range) (nan-band))]
     (if (empty? failures)
       (do (println (str "clojure: " (:entries state) " corpus entries across "
                         (count all) " sections, all pass"))
