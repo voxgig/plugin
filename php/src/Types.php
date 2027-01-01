@@ -341,41 +341,63 @@ class Util
     public static function json($value): string
     {
         try {
-            return self::encode($value, 0);
+            return self::encode($value);
         } catch (\JsonException $e) {
             return '""';
         }
     }
 
     /**
-     * Arrays are walked here so that each number is reached. Every other
-     * value is json_encode's to write, and what it refuses is refused:
-     * a value nested past its depth is one.
+     * Arrays are walked here so that each number is reached, on a stack of
+     * this function's own: Xdebug ends a script whose calls nest as deep as
+     * a value may. Every other value is json_encode's to write, and what it
+     * refuses is refused: a value nested past its depth is one.
      *
      * @param mixed $value
      */
-    private static function encode($value, int $depth): string
+    private static function encode($value): string
     {
-        if (is_int($value) || is_float($value)) {
-            return self::number((float) $value);
-        }
-        if ($value instanceof \JsonSerializable) {
-            $value = $value->jsonSerialize();
-        }
-        if (!is_array($value)) {
-            return json_encode($value, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
-        }
-        if (512 <= $depth) {
-            throw new \JsonException('nested too deep');
+        $flags = JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR;
+        $text = '';
+        // Each is the text before a value, the value and its depth, or text alone.
+        $todo = [['', $value, 0]];
+
+        while (null !== ($next = array_pop($todo))) {
+            $text .= $next[0];
+            if (1 === count($next)) {
+                continue;
+            }
+
+            [, $value, $depth] = $next;
+            if ($value instanceof \JsonSerializable) {
+                $value = $value->jsonSerialize();
+            }
+            if (is_int($value) || is_float($value)) {
+                $text .= self::number((float) $value);
+                continue;
+            }
+            if (!is_array($value)) {
+                $text .= json_encode($value, $flags);
+                continue;
+            }
+            if (512 <= $depth) {
+                throw new \JsonException('nested too deep');
+            }
+
+            $list = array_is_list($value);
+            $text .= $list ? '[' : '{';
+            $inside = [];
+            $comma = '';
+            foreach ($value as $k => $v) {
+                $key = $list ? '' : json_encode((string) $k, $flags) . ':';
+                $inside[] = [$comma . $key, $v, $depth + 1];
+                $comma = ',';
+            }
+            $inside[] = [$list ? ']' : '}'];
+            array_push($todo, ...array_reverse($inside));
         }
 
-        $parts = [];
-        $list = array_is_list($value);
-        foreach ($value as $k => $v) {
-            $key = $list ? '' : json_encode((string) $k, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) . ':';
-            $parts[] = $key . self::encode($v, $depth + 1);
-        }
-        return $list ? '[' . implode(',', $parts) . ']' : '{' . implode(',', $parts) . '}';
+        return $text;
     }
 
     /**

@@ -478,10 +478,22 @@ foreach ($written as [$value, $text]) {
 
 // Numbers inside a value are written, and what is no number is written as
 // it was: a value json_encode refuses is `""`.
-$deep = 1.5;
-for ($i = 0; $i < 600; $i++) {
-    $deep = [$deep];
-}
+$nested = static function (int $levels, $value) {
+    for ($i = 0; $i < $levels; $i++) {
+        $value = [$value];
+    }
+    return $value;
+};
+$says = static fn($value) => new class ($value) implements \JsonSerializable {
+    public function __construct(private $value)
+    {
+    }
+
+    public function jsonSerialize(): mixed
+    {
+        return $this->value;
+    }
+};
 $held = [];
 $held['again'] = &$held;
 $inside = [
@@ -492,13 +504,27 @@ $inside = [
     [[2 => 'x', 'k' => 'y'], '{"2":"x","k":"y"}'],
     [new Bag(['x' => 'y']), '{"x":"y"}'], [new Bag([]), '[]'],
     ["\xff", '""'], [['a' => "\xff"], '""'],
-    [$deep, '""'], [$held, '""'],
+    [$says(1e300), '1e+300'], [[$says(NAN), $says([2.0])], '[null,[2]]'],
+    [$nested(512, 1.5), str_repeat('[', 512) . '1.5' . str_repeat(']', 512)],
+    [$nested(513, 1.5), '""'], [$held, '""'],
 ];
 foreach ($inside as [$value, $want]) {
     $got = Util::json($value);
     if ($want !== $got) {
         $FAILURES[] = 'number: ' . $want . ' is written as ' . $got;
     }
+}
+
+// Xdebug ends a script whose calls nest past a limit, so a value's depth
+// costs no calls.
+$calls = new class implements \JsonSerializable {
+    public function jsonSerialize(): mixed
+    {
+        return count(debug_backtrace());
+    }
+};
+if (Util::json($calls) !== trim(Util::json($nested(500, $calls)), '[]')) {
+    $FAILURES[] = 'number: a nested value is written in nested calls';
 }
 
 // ---- report ---------------------------------------------------------
