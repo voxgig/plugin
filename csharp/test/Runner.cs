@@ -103,6 +103,142 @@ namespace Voxgig.Plugin.Test
             return block;
         }
 
+        private static object Pairs(params object[] given)
+        {
+            var map = Types.NewMap();
+            for (var i = 0; i < given.Length; i += 2)
+            {
+                map[(string)given[i]] = given[i + 1];
+            }
+            return map;
+        }
+
+        private static string NanOrder(params object[] given)
+        {
+            var bindings = new List<Order.Binding>();
+            for (var i = 0; i < given.Length; i += 3)
+            {
+                var block = null == given[i + 2] ? null : Banded(given[i + 2]);
+                bindings.Add(new Order.Binding((string)given[i], (int)given[i + 1], block));
+            }
+            return string.Join(" ", Order.ResolveOrder(bindings, null));
+        }
+
+        private static string NanPick(params object[] given)
+        {
+            var bindings = new List<Point.Bound>();
+            for (var i = 0; i < given.Length; i += 2)
+            {
+                bindings.Add(new Point.Bound((string)given[i], "v", null, (double)given[i + 1]));
+            }
+            var picked = Point.Provider(bindings, Pairs("kind", "provider"));
+            return picked.Winner.Ref + " over " + string.Join(" ", picked.Shadowed);
+        }
+
+        private static string NanHost(string last, params object[] bands)
+        {
+            var cmds = new List<object>
+            {
+                Pairs("do", "host", "points", Pairs("v", Pairs("kind", "provider"))),
+            };
+            for (var i = 0; i < bands.Length; i += 2)
+            {
+                var name = (string)bands[i];
+                cmds.Add(Pairs(
+                    "do", "ready", "ref", "provider$" + name, "definition", "provider",
+                    "options", Pairs("point", "v", "value", name.ToUpperInvariant()),
+                    "order", Banded(bands[i + 1])));
+            }
+            cmds.Add(Pairs("do", last, "point", "v"));
+            var result = Types.Get(Driver.Drive(cmds), "result");
+            return result is List<object> refs ? string.Join(" ", refs) : Convert.ToString(result);
+        }
+
+        // Every third band is NaN, in a list long enough for the library sort
+        // to check its comparator.
+        private static string NanLong(bool pick)
+        {
+            var given = new List<object>();
+            for (var i = 0; i < 96; i++)
+            {
+                given.Add("f" + i.ToString("D2"));
+                if (!pick)
+                {
+                    given.Add(i);
+                }
+                given.Add(0 == i % 3 ? double.NaN : (double)((i * 13) % 40));
+            }
+            return pick ? NanPick(given.ToArray()) : NanOrder(given.ToArray());
+        }
+
+        // The rule's answer for that list, from a sort of whole numbers.
+        private static string LongWant(bool pick)
+        {
+            var all = new List<int>();
+            for (var i = 0; i < 96; i++)
+            {
+                all.Add(i);
+            }
+            Func<int, int> band = i => 0 == i % 3 ? 0 : (i * 13) % 40;
+            Func<int, string> name = i => "f" + i.ToString("D2");
+            all.Sort((a, b) => band(a) != band(b)
+                ? (pick ? band(b).CompareTo(band(a)) : band(a).CompareTo(band(b)))
+                : (pick ? string.CompareOrdinal(name(a), name(b)) : a.CompareTo(b)));
+            var refs = all.ConvertAll(i => name(i));
+            return pick
+                ? refs[0] + " over " + string.Join(" ", refs.GetRange(1, refs.Count - 1))
+                : string.Join(" ", refs);
+        }
+
+        // JSON cannot state NaN, so the corpus holds no band of it.
+        private static void NanBands()
+        {
+            var nan = double.NaN;
+            var first = new object[] { "a", nan, "b", 1.0, "c", 0.0 };
+            var second = new object[] { "a", 1.0, "b", nan, "c", 0.0 };
+            var third = new object[] { "a", nan, "b", -1.0 };
+
+            var cases = new List<(string Name, string Want, Func<string> Run)>
+            {
+                ("order: 1 then NaN", "a b", () => NanOrder("b", 1, 1.0, "a", 0, nan)),
+                ("order: NaN twice", "a b", () => NanOrder("b", 1, nan, "a", 0, nan)),
+                ("order: 1, NaN, 0", "b c a", () => NanOrder("a", 0, 1.0, "b", 1, nan, "c", 2, 0.0)),
+                ("order: NaN twice and none", "a b c", () => NanOrder("b", 1, nan, "c", 2, nan, "a", 0, null)),
+                ("order: NaN then -1", "b a", () => NanOrder("a", 0, nan, "b", 1, -1.0)),
+                ("pick: NaN twice", "a over b", () => NanPick("b", nan, "a", nan)),
+                ("pick: 1, NaN, 2", "b over c a", () => NanPick("c", 1.0, "a", nan, "b", 2.0)),
+                ("pick: -1 then NaN", "a over b", () => NanPick("b", -1.0, "a", nan)),
+                ("host NaN, 1, 0: order", "provider$a provider$c provider$b", () => NanHost("order", first)),
+                ("host NaN, 1, 0: provider", "B", () => NanHost("provider", first)),
+                ("host NaN, 1, 0: shadowed", "provider$a provider$c", () => NanHost("shadowed", first)),
+                ("host 1, NaN, 0: order", "provider$b provider$c provider$a", () => NanHost("order", second)),
+                ("host 1, NaN, 0: provider", "A", () => NanHost("provider", second)),
+                ("host 1, NaN, 0: shadowed", "provider$b provider$c", () => NanHost("shadowed", second)),
+                ("host NaN, -1: order", "provider$b provider$a", () => NanHost("order", third)),
+                ("host NaN, -1: provider", "A", () => NanHost("provider", third)),
+                ("host NaN, -1: shadowed", "provider$b", () => NanHost("shadowed", third)),
+                ("order: 96, every third NaN", LongWant(false), () => NanLong(false)),
+                ("pick: 96, every third NaN", LongWant(true), () => NanLong(true)),
+            };
+
+            foreach (var c in cases)
+            {
+                string got;
+                try
+                {
+                    got = c.Run();
+                }
+                catch (Exception e)
+                {
+                    got = "raised " + e.GetType().Name + ": " + e.Message;
+                }
+                if (c.Want != got)
+                {
+                    FAILURES.Add("nan band: " + c.Name + ": got " + got + ", want " + c.Want);
+                }
+            }
+        }
+
         public static int Main(string[] args)
         {
             Func<object, object> parse = e => Refs.ParseRef(Types.Get(e, "in"));
@@ -208,6 +344,7 @@ namespace Voxgig.Plugin.Test
             }
 
             HostBands();
+            NanBands();
 
             // ---- coverage ---------------------------------------------
             //

@@ -120,7 +120,7 @@ public enum Point {
         }
 
         let ranked = Types.stableSortBy(bindings) {
-            [SortKey.num(-$0.band), SortKey.text($0.ref)]
+            [SortKey.num(-Order.asBand($0.band)), SortKey.text($0.ref)]
         }
         return Picked(winner: ranked[0], shadowed: ranked.dropFirst().map { $0.ref })
     }

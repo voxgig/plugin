@@ -5,7 +5,7 @@
 //! replacement, and the tiers are in this order for a reason:
 //!
 //!   1 constraints   before/after edges, by ref or by name
-//!   2 bands         integer, lower first, default 0
+//!   2 bands         a number, lower first, default 0
 //!   3 declaration   ties break by `pos`
 //!
 //! CONSTRAINTS BEAT BANDS precisely so the correct tool wins when both
@@ -24,8 +24,16 @@ const ref = @import("ref.zig");
 /// because two ports disagreeing about whether "1" is a band is exactly
 /// the divergence a shared corpus exists to remove.
 fn bandof(b: ?*v.Value) f64 {
-    const band = v.get(v.get(b, "order"), "band");
-    return if (v.isNum(band)) v.asNum(band) else 0;
+    return orderband(v.get(v.get(b, "order"), "band"));
+}
+
+pub fn orderband(band: ?*v.Value) f64 {
+    return if (v.isNum(band)) asband(v.asNum(band)) else 0;
+}
+
+/// NaN is no band: it has no place in a sort.
+pub fn asband(band: f64) f64 {
+    return if (std.math.isNan(band)) 0 else band;
 }
 
 fn posof(b: ?*v.Value) f64 {

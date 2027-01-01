@@ -1301,7 +1301,7 @@ primary: order: {
       ]
       match: { out: { result: ['probe$b', 'probe$a'] } }
     }
-    # Negative bands are ordinary integers, not an error: a host adding a
+    # A negative band is an ordinary one, not an error: a host adding a
     # layer BELOW an existing one should not have to renumber.
     {
       in: [
@@ -1382,6 +1382,8 @@ primary: order: {
       match: { out: { result: ['probe$c', 'probe$b', 'probe$a'] } }
     }
     # Text and a boolean are no band, whatever they would coerce to.
+    # NaN is no band either. JSON cannot state it, so each port's own
+    # tests hold that.
     {
       id: 'order/band#not-a-number'
       in: [

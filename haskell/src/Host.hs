@@ -27,7 +27,7 @@ import Data.Maybe (catMaybes, fromMaybe, isNothing)
 import Defs
 import Depend
 import Export (resolveExport)
-import Order (resolveOrder)
+import Order (orderBand, resolveOrder)
 import Point
 import Ref
 import Types
@@ -260,7 +260,7 @@ instBind e point hook chain band = do
   unless (vhas (hPoints h) point) $
     raise "plugin_point_unknown" ("no such point: " ++ point) (details1 "point" (VStr point))
   modifyIORef' (iBindings e)
-    (++ [Bound (iRef e) point (if isNum band then asNum band else 0) hook chain])
+    (++ [Bound (iRef e) point (orderBand band) hook chain])
   where
     h = iOwner e
 
@@ -561,7 +561,7 @@ boundOn h point = do
           -- the host. A plugin passing its own would be ranking itself
           -- above the order its document declared.
           ord <- readIORef (iOrder e)
-          let band = let x = vget ord "band" in if isNum x then asNum x else 0
+          let band = orderBand (vget ord "band")
           bs <- readIORef (iBindings e)
           return [b {bBand = band} | b <- bs, bPoint b == point]
 

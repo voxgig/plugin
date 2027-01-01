@@ -8,7 +8,7 @@
  * the tiers are in this order for a reason:
  *
  *   1 constraints   before/after edges, by ref or by name
- *   2 bands         integer, lower first, default 0
+ *   2 bands         a number, lower first, default 0
  *   3 declaration   ties break by `pos`
  *
  * CONSTRAINTS BEAT BANDS precisely so the correct tool wins when both are
@@ -123,7 +123,7 @@ function order_band(array $binding)
 
 /**
  * Any number, as the canonical takes it. Not `is_numeric`, which reads
- * the text `"5"` as one.
+ * the text `"5"` as one. NaN is no band: it has no place in a sort.
  *
  * @param mixed $value
  * @return int|float
@@ -133,6 +133,9 @@ function band_of($value)
     // A whole number past 2^53 is the double nearest it, as in the canonical.
     if (is_int($value) && abs($value) > 2 ** 53) {
         return (float) $value;
+    }
+    if (is_float($value) && is_nan($value)) {
+        return 0;
     }
     return is_int($value) || is_float($value) ? $value : 0;
 }

@@ -82,6 +82,77 @@ object Run {
     }
   }
 
+  // JSON cannot state NaN, so the corpus holds no band of it.
+  private def nanBands(): Unit = {
+    val nan = Double.NaN
+    val keep = (_: Option[Value => Value], arg: Value) => arg
+
+    def order(items: (String, Int, Option[Double])*): String =
+      Plugin.resolveOrder(items.toList.map { case (ref, pos, band) =>
+        OrderNode(ref, pos, band.fold[Value](VNull)(b => VMap(Map("band" -> VNum(b)))))
+      }).mkString(" ")
+
+    def pick(items: (String, Double)*): String = {
+      val out = Point.pointProvider(
+        items.toList.map { case (ref, band) => Binding(ref, "v", keep, band) },
+        VMap(Map("kind" -> VStr("provider")))
+      )
+      out.winner.map(_.ref).getOrElse("none") + " over " + out.shadowed.mkString(" ")
+    }
+
+    def hosted(bands: List[(String, Double)], last: String): String = {
+      val host = VMap(Map(
+        "do" -> VStr("host"),
+        "points" -> VMap(Map("v" -> VMap(Map("kind" -> VStr("provider")))))
+      ))
+      val ready = bands.map { case (name, band) =>
+        VMap(Map(
+          "do" -> VStr("ready"), "ref" -> VStr("provider$" + name),
+          "definition" -> VStr("provider"),
+          "options" -> VMap(Map("point" -> VStr("v"), "value" -> VStr(name.toUpperCase))),
+          "order" -> VMap(Map("band" -> VNum(band)))
+        ))
+      }
+      val ask = VMap(Map("do" -> VStr(last), "point" -> VStr("v")))
+      Driver.drive((host :: ready) :+ ask).at("result") match {
+        case VList(l) => l.flatMap(_.asString).mkString(" ")
+        case other    => other.asString.getOrElse(other.toString)
+      }
+    }
+
+    val first = List("a" -> nan, "b" -> 1.0, "c" -> 0.0)
+    val second = List("a" -> 1.0, "b" -> nan, "c" -> 0.0)
+    val third = List("a" -> nan, "b" -> -1.0)
+
+    val cases: List[(String, String, () => String)] = List(
+      ("order: 1 then NaN", "a b", () => order(("b", 1, Some(1.0)), ("a", 0, Some(nan)))),
+      ("order: NaN twice", "a b", () => order(("b", 1, Some(nan)), ("a", 0, Some(nan)))),
+      ("order: 1, NaN, 0", "b c a",
+        () => order(("a", 0, Some(1.0)), ("b", 1, Some(nan)), ("c", 2, Some(0.0)))),
+      ("order: NaN twice and none", "a b c",
+        () => order(("b", 1, Some(nan)), ("c", 2, Some(nan)), ("a", 0, None))),
+      ("order: NaN then -1", "b a", () => order(("a", 0, Some(nan)), ("b", 1, Some(-1.0)))),
+      ("pick: NaN twice", "a over b", () => pick("b" -> nan, "a" -> nan)),
+      ("pick: 1, NaN, 2", "b over c a", () => pick("c" -> 1.0, "a" -> nan, "b" -> 2.0)),
+      ("pick: -1 then NaN", "a over b", () => pick("b" -> -1.0, "a" -> nan)),
+      ("host NaN, 1, 0: order", "provider$a provider$c provider$b", () => hosted(first, "order")),
+      ("host NaN, 1, 0: provider", "B", () => hosted(first, "provider")),
+      ("host NaN, 1, 0: shadowed", "provider$a provider$c", () => hosted(first, "shadowed")),
+      ("host 1, NaN, 0: order", "provider$b provider$c provider$a", () => hosted(second, "order")),
+      ("host 1, NaN, 0: provider", "A", () => hosted(second, "provider")),
+      ("host 1, NaN, 0: shadowed", "provider$b provider$c", () => hosted(second, "shadowed")),
+      ("host NaN, -1: order", "provider$b provider$a", () => hosted(third, "order")),
+      ("host NaN, -1: provider", "A", () => hosted(third, "provider")),
+      ("host NaN, -1: shadowed", "provider$b", () => hosted(third, "shadowed"))
+    )
+    cases.foreach { case (name, want, run) =>
+      val got =
+        try run()
+        catch { case e: Exception => "raised " + e.getClass.getSimpleName + ": " + e.getMessage }
+      if (want != got) failures += ("nan band: " + name + ": got " + got + ", want " + want)
+    }
+  }
+
   def main(args: Array[String]): Unit = {
     val source = Source.fromFile("../spec/plugin.json", "UTF-8")
     val spec = try Json.parse(source.mkString) finally source.close()
@@ -166,6 +237,7 @@ object Run {
     }
 
     minusZero()
+    nanBands()
 
     if (failures.isEmpty) {
       println(

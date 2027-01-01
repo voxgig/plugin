@@ -163,6 +163,67 @@ unless %w[a b] == tied
   FAILURES << "native: bands past 2^53 that one double holds order as #{tied}"
 end
 
+# JSON cannot state NaN, so the corpus holds no band of it.
+nan = Float::NAN
+
+nan_order = lambda do |*given|
+  VoxgigPlugin.resolve_order(given.map do |ref, pos, *band|
+    binding = { 'ref' => ref, 'pos' => pos }
+    binding['order'] = { 'band' => band[0] } unless band.empty?
+    binding
+  end).join(' ')
+end
+
+nan_pick = lambda do |*given|
+  out = VoxgigPlugin.point_provider(given.map do |ref, band|
+    { 'ref' => ref, 'point' => 'v', 'fn' => nil, 'band' => band }
+  end, { 'kind' => 'provider' })
+  "#{out['winner']['ref']} over #{out['shadowed'].join(' ')}"
+end
+
+nan_host = lambda do |bands, last|
+  cmds = [{ 'do' => 'host', 'points' => { 'v' => { 'kind' => 'provider' } } }]
+  bands.each do |name, band|
+    cmds << { 'do' => 'ready', 'ref' => "provider$#{name}", 'definition' => 'provider',
+              'options' => { 'point' => 'v', 'value' => name.upcase },
+              'order' => { 'band' => band } }
+  end
+  cmds << { 'do' => last, 'point' => 'v' }
+  result = Driver.drive(cmds)['result']
+  result.is_a?(Array) ? result.join(' ') : result.to_s
+end
+
+first = { 'a' => nan, 'b' => 1, 'c' => 0 }
+second = { 'a' => 1, 'b' => nan, 'c' => 0 }
+third = { 'a' => nan, 'b' => -1 }
+
+[
+  ['order: 1 then NaN', 'a b', -> { nan_order.call(['b', 1, 1], ['a', 0, nan]) }],
+  ['order: NaN twice', 'a b', -> { nan_order.call(['b', 1, nan], ['a', 0, nan]) }],
+  ['order: 1, NaN, 0', 'b c a', -> { nan_order.call(['a', 0, 1], ['b', 1, nan], ['c', 2, 0]) }],
+  ['order: NaN twice and none', 'a b c', -> { nan_order.call(['b', 1, nan], ['c', 2, nan], ['a', 0]) }],
+  ['order: NaN then -1', 'b a', -> { nan_order.call(['a', 0, nan], ['b', 1, -1]) }],
+  ['pick: NaN twice', 'a over b', -> { nan_pick.call(['b', nan], ['a', nan]) }],
+  ['pick: 1, NaN, 2', 'b over c a', -> { nan_pick.call(['c', 1], ['a', nan], ['b', 2]) }],
+  ['pick: -1 then NaN', 'a over b', -> { nan_pick.call(['b', -1], ['a', nan]) }],
+  ['host NaN, 1, 0: order', 'provider$a provider$c provider$b', -> { nan_host.call(first, 'order') }],
+  ['host NaN, 1, 0: provider', 'B', -> { nan_host.call(first, 'provider') }],
+  ['host NaN, 1, 0: shadowed', 'provider$a provider$c', -> { nan_host.call(first, 'shadowed') }],
+  ['host 1, NaN, 0: order', 'provider$b provider$c provider$a', -> { nan_host.call(second, 'order') }],
+  ['host 1, NaN, 0: provider', 'A', -> { nan_host.call(second, 'provider') }],
+  ['host 1, NaN, 0: shadowed', 'provider$b provider$c', -> { nan_host.call(second, 'shadowed') }],
+  ['host NaN, -1: order', 'provider$b provider$a', -> { nan_host.call(third, 'order') }],
+  ['host NaN, -1: provider', 'A', -> { nan_host.call(third, 'provider') }],
+  ['host NaN, -1: shadowed', 'provider$b', -> { nan_host.call(third, 'shadowed') }]
+].each do |name, want, run|
+  got = begin
+    run.call
+  rescue StandardError => e
+    "raised #{e.class}: #{e.message}"
+  end
+  FAILURES << "nan band: #{name}: got #{got}, want #{want}" unless want == got
+end
+
 # ---- report ---------------------------------------------------------
 
 if FAILURES.empty?

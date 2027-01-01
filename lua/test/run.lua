@@ -215,6 +215,75 @@ if 'a,b' ~= tied then
   FAILURES[#FAILURES + 1] = 'native: bands past 2^53 that one double holds order as ' .. tied
 end
 
+-- JSON cannot state NaN, so the corpus holds no band of it.
+do
+  local nan = 0 / 0
+
+  local function order(...)
+    local bindings = {}
+    for _, one in ipairs({ ... }) do
+      bindings[#bindings + 1] = {
+        ref = one[1], pos = one[2],
+        order = nil ~= one[3] and T.map({ band = one[3] }) or nil,
+      }
+    end
+    return table.concat(require('plugin.order').resolve_order(bindings), ' ')
+  end
+
+  local function pick(...)
+    local bindings = {}
+    for _, one in ipairs({ ... }) do
+      bindings[#bindings + 1] = { ref = one[1], point = 'v', band = one[2] }
+    end
+    local out = require('plugin.point').point_provider(bindings, T.map({ kind = 'provider' }))
+    return out.winner.ref .. ' over ' .. table.concat(out.shadowed, ' ')
+  end
+
+  local function hosted(last, ...)
+    local cmds = { T.map({ ['do'] = 'host', points = T.map({ v = T.map({ kind = 'provider' }) }) }) }
+    for _, one in ipairs({ ... }) do
+      cmds[#cmds + 1] = T.map({
+        ['do'] = 'ready', ref = 'provider$' .. one[1], definition = 'provider',
+        options = T.map({ point = 'v', value = one[1]:upper() }),
+        order = T.map({ band = one[2] }),
+      })
+    end
+    cmds[#cmds + 1] = T.map({ ['do'] = last, point = 'v' })
+    local result = T.getv(Driver.drive(T.list(cmds)), 'result')
+    return 'table' == type(result) and table.concat(result, ' ') or tostring(result)
+  end
+
+  local first = { { 'a', nan }, { 'b', 1 }, { 'c', 0 } }
+  local second = { { 'a', 1 }, { 'b', nan }, { 'c', 0 } }
+  local third = { { 'a', nan }, { 'b', -1 } }
+
+  for _, case in ipairs({
+    { 'order: 1 then NaN', 'a b', function() return order({ 'b', 1, 1 }, { 'a', 0, nan }) end },
+    { 'order: NaN twice', 'a b', function() return order({ 'b', 1, nan }, { 'a', 0, nan }) end },
+    { 'order: 1, NaN, 0', 'b c a', function() return order({ 'a', 0, 1 }, { 'b', 1, nan }, { 'c', 2, 0 }) end },
+    { 'order: NaN twice and none', 'a b c', function() return order({ 'b', 1, nan }, { 'c', 2, nan }, { 'a', 0 }) end },
+    { 'order: NaN then -1', 'b a', function() return order({ 'a', 0, nan }, { 'b', 1, -1 }) end },
+    { 'pick: NaN twice', 'a over b', function() return pick({ 'b', nan }, { 'a', nan }) end },
+    { 'pick: 1, NaN, 2', 'b over c a', function() return pick({ 'c', 1 }, { 'a', nan }, { 'b', 2 }) end },
+    { 'pick: -1 then NaN', 'a over b', function() return pick({ 'b', -1 }, { 'a', nan }) end },
+    { 'host NaN, 1, 0: order', 'provider$a provider$c provider$b', function() return hosted('order', table.unpack(first)) end },
+    { 'host NaN, 1, 0: provider', 'B', function() return hosted('provider', table.unpack(first)) end },
+    { 'host NaN, 1, 0: shadowed', 'provider$a provider$c', function() return hosted('shadowed', table.unpack(first)) end },
+    { 'host 1, NaN, 0: order', 'provider$b provider$c provider$a', function() return hosted('order', table.unpack(second)) end },
+    { 'host 1, NaN, 0: provider', 'A', function() return hosted('provider', table.unpack(second)) end },
+    { 'host 1, NaN, 0: shadowed', 'provider$b provider$c', function() return hosted('shadowed', table.unpack(second)) end },
+    { 'host NaN, -1: order', 'provider$b provider$a', function() return hosted('order', table.unpack(third)) end },
+    { 'host NaN, -1: provider', 'A', function() return hosted('provider', table.unpack(third)) end },
+    { 'host NaN, -1: shadowed', 'provider$b', function() return hosted('shadowed', table.unpack(third)) end },
+  }) do
+    local ok, got = pcall(case[3])
+    if not ok then got = 'raised ' .. tostring(got) end
+    if case[2] ~= got then
+      FAILURES[#FAILURES + 1] = 'nan band: ' .. case[1] .. ': got ' .. got .. ', want ' .. case[2]
+    end
+  end
+end
+
 -- ---- report --------------------------------------------------------
 
 if 0 == #FAILURES then

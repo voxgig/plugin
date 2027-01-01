@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <clocale>
+#include <cmath>
 #include <cstdlib>
 #include <iostream>
 #include <string>
@@ -16,6 +17,8 @@
 #include "../src/config.hpp"
 #include "../src/env.hpp"
 #include "../src/graph.hpp"
+#include "../src/order.hpp"
+#include "../src/point.hpp"
 #include "../src/ref.hpp"
 #include "../src/resolve.hpp"
 #include "../src/version.hpp"
@@ -328,6 +331,116 @@ static void numbers(Tally& t) {
   }
 }
 
+/* --- order: a band of NaN ------------------------------------------- */
+
+struct NanGiven {
+  std::string ref;
+  double band;
+  bool bare = false;
+};
+
+static std::string nanjoined(const V& list) {
+  std::string out;
+  for (size_t i = 0; i < len(list); i++) {
+    out += (0 < i ? " " : "") + asstr(at(list, i));
+  }
+  return out;
+}
+
+static std::string nanorder(const std::vector<NanGiven>& given) {
+  V bindings = vlist();
+  for (const NanGiven& one : given) {
+    V b = vmap();
+    set(b, "ref", vstr(one.ref));
+    set(b, "pos", vnum(static_cast<double>(one.ref[0] - 'a')));
+    if (!one.bare) {
+      V block = vmap();
+      set(block, "band", vnum(one.band));
+      set(b, "order", block);
+    }
+    push(bindings, b);
+  }
+  return nanjoined(resolveorder(bindings, vnull()));
+}
+
+static std::string nanpick(const std::vector<NanGiven>& given) {
+  std::vector<Bound> bindings;
+  for (const NanGiven& one : given) {
+    Bound b;
+    b.ref = one.ref;
+    b.point = "v";
+    b.band = one.band;
+    bindings.push_back(b);
+  }
+  V shadowed = vlist();
+  long winner = pointprovider(bindings, false, shadowed);
+  return bindings[static_cast<size_t>(winner)].ref + " over " + nanjoined(shadowed);
+}
+
+static std::string nanhost(const std::vector<NanGiven>& given, const std::string& last) {
+  V cmds = vlist();
+  V host = vmap(), points = vmap(), kind = vmap(), ask = vmap();
+  set(kind, "kind", vstr("provider"));
+  set(points, "v", kind);
+  set(host, "do", vstr("host"));
+  set(host, "points", points);
+  push(cmds, host);
+  for (const NanGiven& one : given) {
+    V ready = vmap(), options = vmap(), block = vmap();
+    set(options, "point", vstr("v"));
+    set(options, "value", vstr(std::string(1, static_cast<char>(one.ref[0] - 'a' + 'A'))));
+    set(block, "band", vnum(one.band));
+    set(ready, "do", vstr("ready"));
+    set(ready, "ref", vstr("provider$" + one.ref));
+    set(ready, "definition", vstr("provider"));
+    set(ready, "options", options);
+    set(ready, "order", block);
+    push(cmds, ready);
+  }
+  set(ask, "do", vstr(last));
+  set(ask, "point", vstr("v"));
+  push(cmds, ask);
+  V result = get(drive(cmds), "result");
+  Kind tag = result ? result->kind : Kind::Null;
+  return Kind::List == tag ? nanjoined(result) : Kind::Str == tag ? result->str : "?";
+}
+
+/* JSON cannot state NaN, so the corpus holds no band of it. */
+static void nanbands(Tally& t) {
+  const double nan = std::nan("");
+  const std::vector<NanGiven> first = { { "a", nan }, { "b", 1 }, { "c", 0 } };
+  const std::vector<NanGiven> second = { { "a", 1 }, { "b", nan }, { "c", 0 } };
+  const std::vector<NanGiven> third = { { "a", nan }, { "b", -1 } };
+
+  const std::vector<std::vector<std::string>> cases = {
+    { "order: 1 then NaN", "a b", nanorder({ { "b", 1 }, { "a", nan } }) },
+    { "order: NaN then 1", "a b", nanorder({ { "a", nan }, { "b", 1 } }) },
+    { "order: NaN twice", "a b", nanorder({ { "b", nan }, { "a", nan } }) },
+    { "order: 1, NaN, 0", "b c a", nanorder({ { "a", 1 }, { "b", nan }, { "c", 0 } }) },
+    { "order: NaN twice and none", "a b c",
+      nanorder({ { "b", nan }, { "c", nan }, { "a", 0, true } }) },
+    { "order: NaN then -1", "b a", nanorder({ { "a", nan }, { "b", -1 } }) },
+    { "pick: NaN twice", "a over b", nanpick({ { "b", nan }, { "a", nan } }) },
+    { "pick: 1, NaN, 2", "b over c a", nanpick({ { "c", 1 }, { "a", nan }, { "b", 2 } }) },
+    { "pick: -1 then NaN", "a over b", nanpick({ { "b", -1 }, { "a", nan } }) },
+    { "pick: NaN then -1", "a over b", nanpick({ { "a", nan }, { "b", -1 } }) },
+    { "host NaN, 1, 0: order", "provider$a provider$c provider$b", nanhost(first, "order") },
+    { "host NaN, 1, 0: provider", "B", nanhost(first, "provider") },
+    { "host NaN, 1, 0: shadowed", "provider$a provider$c", nanhost(first, "shadowed") },
+    { "host 1, NaN, 0: order", "provider$b provider$c provider$a", nanhost(second, "order") },
+    { "host 1, NaN, 0: provider", "A", nanhost(second, "provider") },
+    { "host 1, NaN, 0: shadowed", "provider$b provider$c", nanhost(second, "shadowed") },
+    { "host NaN, -1: order", "provider$b provider$a", nanhost(third, "order") },
+    { "host NaN, -1: provider", "A", nanhost(third, "provider") },
+    { "host NaN, -1: shadowed", "provider$b", nanhost(third, "shadowed") },
+  };
+  for (const std::vector<std::string>& c : cases) {
+    if (c[1] == c[2]) continue;
+    t.failures++;
+    std::cout << "nan band: " << c[0] << ": got " << c[2] << ", want " << c[1] << "\n";
+  }
+}
+
 int main() {
   Tally t;
 
@@ -350,6 +463,7 @@ int main() {
 
   coverage(t);
   numbers(t);
+  nanbands(t);
 
   if (0 == t.entries) {
     std::cout << "cpp: no corpus entries ran\n";

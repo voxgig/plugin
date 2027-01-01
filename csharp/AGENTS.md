@@ -28,7 +28,8 @@ bug three functions away. `Types.AsInt` is the *reader* for the place that
 needs an integer (a `$MERGE: {deep: n}`). A band is the exception:
 `Types.BandOf` takes any of C#'s number types, because a host builds its
 document from them and an `int` band read as 0 orders wrongly without a
-word.
+word. NaN is the one number it reads as 0: it has no place in a sort, and
+`Array.Sort` can throw on a long list that holds one.
 
 **`List<T>.Sort` is NOT stable.** It is an introsort. Ordering that falls
 through to a `pos` or ref tie-break goes through `Types.StableSorted`.

@@ -71,7 +71,10 @@ is kept so one place states that stability is required.
 **No BEAM float is infinite.** `Json.parse` reads a number past a double's
 range as the integer 2^1024, with its sign, and `Types.encode` writes that
 as `null`. JSON cannot state the value, so `test/run.exs` holds the cases.
-Keep the reader and the writer in step.
+Keep the reader and the writer in step. `Order.band_of` gives a whole band
+past every double as that integer too, so that two of them tie as two
+infinite bands do. No BEAM float is NaN either, so the rule that NaN is no
+band has no code here and no case.
 
 ## What the corpus cannot currently distinguish
 

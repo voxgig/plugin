@@ -84,7 +84,7 @@ module VoxgigPlugin
                 { 'refs' => refs })
     end
 
-    ranked = Util.stable_sort_by(bindings) { |b| [-b['band'], b['ref']] }
+    ranked = Util.stable_sort_by(bindings) { |b| [-band_of(b['band']), b['ref']] }
     { 'winner' => ranked[0], 'shadowed' => ranked[1..].map { |b| b['ref'] } }
   end
 end

@@ -91,7 +91,16 @@ pub fn resolve_order(bindings: &[Binding], pin: &Value) -> Result<Vec<String>, P
 }
 
 pub fn order_band(block: &Value) -> f64 {
-    block.get("band").as_num().unwrap_or(0.0)
+    band_of(block.get("band").as_num().unwrap_or(0.0))
+}
+
+// NaN is no band: it has no place in a sort.
+pub(crate) fn band_of(band: f64) -> f64 {
+    if band.is_nan() {
+        0.0
+    } else {
+        band
+    }
 }
 
 /// Was a constraint stated? An absent value and an EMPTY LIST are both

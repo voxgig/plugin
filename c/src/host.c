@@ -405,7 +405,7 @@ void inst_bind(Inst *e, const char *point, HookFn hook, ChainFn chain,
   Bound *b = (Bound *)arena_alloc(sizeof(Bound));
   b->ref = e->ref;
   b->point = arena_strdup(point);
-  b->band = visnum(band) ? vasnum(band) : 0.0;
+  b->band = orderband(band);
   b->hook = hook;
   b->chain = chain;
   b->ctx = ctx;
@@ -775,8 +775,7 @@ static size_t boundon(Host *h, const char *point, Bound ***out) {
     /* The band is the INSTANCE's ordering block (§7), stamped by the
      * host. A plugin passing its own would be ranking itself above the
      * order its document declared. */
-    Value *band = vget(e->order, "band");
-    double bandv = visnum(band) ? vasnum(band) : 0.0;
+    double bandv = orderband(vget(e->order, "band"));
     for (size_t j = 0; j < e->nbindings; j++) {
       if (0 != strcmp(e->bindings[j]->point, point)) continue;
       if (n == cap) {

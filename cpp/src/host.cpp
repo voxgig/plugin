@@ -235,7 +235,7 @@ void Inst::bind(const std::string& point, Hook hook, ChainFn chain,
   Bound b;
   b.ref = ref_;
   b.point = point;
-  b.band = isnum(band) ? asnum(band) : 0.0;
+  b.band = orderband(band);
   b.hook = std::move(hook);
   b.chain = std::move(chain);
   bindings_.push_back(std::move(b));
@@ -588,8 +588,7 @@ std::vector<Bound> Host::boundon(const std::string& point) const {
     /* The band is the INSTANCE's ordering block (§7), stamped by the
      * host. A plugin passing its own would be ranking itself above the
      * order its document declared. */
-    V band = get(e->order_, "band");
-    double bandv = isnum(band) ? asnum(band) : 0.0;
+    double bandv = orderband(get(e->order_, "band"));
     for (const auto& b : e->bindings_) {
       if (b.point != point) continue;
       Bound copy = b;

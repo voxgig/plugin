@@ -1,5 +1,6 @@
 
 import { fail } from './Types'
+import { bandof } from './Order'
 
 export type Kind = 'hook' | 'chain' | 'provider'
 
@@ -70,7 +71,8 @@ export function provider(bindings: Bound[], spec: Spec): { winner?: Bound, shado
   }
 
   const ranked = bindings.slice().sort((a, b) => {
-    if (a.band !== b.band) return b.band - a.band
+    const ab = bandof(a.band), bb = bandof(b.band)
+    if (ab !== bb) return bb - ab
     return a.ref < b.ref ? -1 : a.ref > b.ref ? 1 : 0
   })
 

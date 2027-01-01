@@ -4,6 +4,8 @@
 
 #include <algorithm>
 
+#include "order.hpp"
+
 namespace plugin {
 
 /* The composition, built as nested closures rather than walked by
@@ -92,9 +94,8 @@ long pointprovider(const std::vector<Bound>& bindings, bool exclusive,
   /* HIGHEST band wins, unlike hook and chain; ties break by ref sort,
    * which is a TOTAL order, so the unstable sort cannot show. */
   std::sort(ranked.begin(), ranked.end(), [&bindings](size_t a, size_t b) {
-    if (bindings[a].band != bindings[b].band) {
-      return bindings[a].band > bindings[b].band;
-    }
+    double ab = asband(bindings[a].band), bb = asband(bindings[b].band);
+    if (ab != bb) return ab > bb;
     return bindings[a].ref < bindings[b].ref;
   });
 

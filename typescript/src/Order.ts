@@ -64,8 +64,12 @@ function rank(a: Binding, b: Binding): number {
 }
 
 function band(b: Binding): number {
-  const o = b.order || {}
-  return 'number' === typeof o.band ? o.band : 0
+  return bandof((b.order || {}).band)
+}
+
+// NaN is no band: it has no place in a sort.
+export function bandof(value: any): number {
+  return 'number' === typeof value && !Number.isNaN(value) ? value : 0
 }
 
 function declared(spec?: OrderSpec): spec is OrderRef {

@@ -14,6 +14,8 @@ const resolve = @import("../src/resolve.zig");
 const env = @import("../src/env.zig");
 const cfg = @import("../src/config.zig");
 const graph = @import("../src/graph.zig");
+const order = @import("../src/order.zig");
+const point = @import("../src/point.zig");
 const corpus = @import("corpus.zig");
 const driver = @import("driver.zig");
 
@@ -255,6 +257,115 @@ fn coverage(tally: *corpus.Tally) void {
     }
 }
 
+// --- order: a band of NaN ---------------------------------------------
+
+const NanGiven = struct { ref: []const u8, band: f64, bare: bool = false };
+
+fn nanJoined(list: ?*v.Value) []const u8 {
+    var out: []const u8 = "";
+    for (v.items(list), 0..) |item, i| {
+        out = if (i == 0) v.asStr(item) else v.print("{s} {s}", .{ out, v.asStr(item) });
+    }
+    return out;
+}
+
+fn nanOrder(given: []const NanGiven) []const u8 {
+    const bindings = v.vlist();
+    for (given) |one| {
+        const b = v.vmap();
+        v.set(b, "ref", v.vstr(one.ref));
+        v.set(b, "pos", v.vnum(@floatFromInt(one.ref[0] - 'a')));
+        if (!one.bare) {
+            const block = v.vmap();
+            v.set(block, "band", v.vnum(one.band));
+            v.set(b, "order", block);
+        }
+        v.push(bindings, b);
+    }
+    const out = order.resolveorder(bindings, null) catch return "raised";
+    return nanJoined(out);
+}
+
+fn nanPick(given: []const NanGiven) []const u8 {
+    const bindings = v.arena().alloc(point.Bound, given.len) catch @panic("oom");
+    for (given, 0..) |one, i| bindings[i] = .{ .ref = one.ref, .point = "v", .band = one.band };
+    const picked = point.pointprovider(bindings, false) catch return "raised";
+    return v.print("{s} over {s}", .{ picked.winner.?.ref, nanJoined(picked.shadowed) });
+}
+
+fn nanHost(given: []const NanGiven, last: []const u8) []const u8 {
+    const cmds = v.vlist();
+    const host = v.vmap();
+    const points = v.vmap();
+    const kind = v.vmap();
+    v.set(kind, "kind", v.vstr("provider"));
+    v.set(points, "v", kind);
+    v.set(host, "do", v.vstr("host"));
+    v.set(host, "points", points);
+    v.push(cmds, host);
+    for (given) |one| {
+        const ready = v.vmap();
+        const options = v.vmap();
+        const block = v.vmap();
+        v.set(options, "point", v.vstr("v"));
+        v.set(options, "value", v.vstr(v.print("{c}", .{std.ascii.toUpper(one.ref[0])})));
+        v.set(block, "band", v.vnum(one.band));
+        v.set(ready, "do", v.vstr("ready"));
+        v.set(ready, "ref", v.vstr(v.print("provider${s}", .{one.ref})));
+        v.set(ready, "definition", v.vstr("provider"));
+        v.set(ready, "options", options);
+        v.set(ready, "order", block);
+        v.push(cmds, ready);
+    }
+    const ask = v.vmap();
+    v.set(ask, "do", v.vstr(last));
+    v.set(ask, "point", v.vstr("v"));
+    v.push(cmds, ask);
+    const out = driver.drive(cmds) catch return "raised";
+    const result = v.get(out, "result");
+    return switch (result.kind) {
+        .list => nanJoined(result),
+        .str => result.str,
+        else => "?",
+    };
+}
+
+/// JSON cannot state NaN, so the corpus holds no band of it.
+fn nanBands(tally: *corpus.Tally) void {
+    const nan = std.math.nan(f64);
+    const first = [_]NanGiven{ .{ .ref = "a", .band = nan }, .{ .ref = "b", .band = 1 }, .{ .ref = "c", .band = 0 } };
+    const second = [_]NanGiven{ .{ .ref = "a", .band = 1 }, .{ .ref = "b", .band = nan }, .{ .ref = "c", .band = 0 } };
+    const third = [_]NanGiven{ .{ .ref = "a", .band = nan }, .{ .ref = "b", .band = -1 } };
+
+    const cases = [_][3][]const u8{
+        .{ "order: 1 then NaN", "a b", nanOrder(&.{ .{ .ref = "b", .band = 1 }, .{ .ref = "a", .band = nan } }) },
+        .{ "order: NaN then 1", "a b", nanOrder(&.{ .{ .ref = "a", .band = nan }, .{ .ref = "b", .band = 1 } }) },
+        .{ "order: NaN twice", "a b", nanOrder(&.{ .{ .ref = "b", .band = nan }, .{ .ref = "a", .band = nan } }) },
+        .{ "order: 1, NaN, 0", "b c a", nanOrder(&.{ .{ .ref = "a", .band = 1 }, .{ .ref = "b", .band = nan }, .{ .ref = "c", .band = 0 } }) },
+        .{ "order: NaN twice and none", "a b c", nanOrder(&.{ .{ .ref = "b", .band = nan }, .{ .ref = "c", .band = nan }, .{ .ref = "a", .band = 0, .bare = true } }) },
+        .{ "order: NaN then -1", "b a", nanOrder(&.{ .{ .ref = "a", .band = nan }, .{ .ref = "b", .band = -1 } }) },
+        .{ "pick: NaN twice", "a over b", nanPick(&.{ .{ .ref = "b", .band = nan }, .{ .ref = "a", .band = nan } }) },
+        .{ "pick: 1, NaN, 2", "b over c a", nanPick(&.{ .{ .ref = "c", .band = 1 }, .{ .ref = "a", .band = nan }, .{ .ref = "b", .band = 2 } }) },
+        .{ "pick: -1 then NaN", "a over b", nanPick(&.{ .{ .ref = "b", .band = -1 }, .{ .ref = "a", .band = nan } }) },
+        .{ "pick: NaN then -1", "a over b", nanPick(&.{ .{ .ref = "a", .band = nan }, .{ .ref = "b", .band = -1 } }) },
+        .{ "host NaN, 1, 0: order", "provider$a provider$c provider$b", nanHost(&first, "order") },
+        .{ "host NaN, 1, 0: provider", "B", nanHost(&first, "provider") },
+        .{ "host NaN, 1, 0: shadowed", "provider$a provider$c", nanHost(&first, "shadowed") },
+        .{ "host 1, NaN, 0: order", "provider$b provider$c provider$a", nanHost(&second, "order") },
+        .{ "host 1, NaN, 0: provider", "A", nanHost(&second, "provider") },
+        .{ "host 1, NaN, 0: shadowed", "provider$b provider$c", nanHost(&second, "shadowed") },
+        .{ "host NaN, -1: order", "provider$b provider$a", nanHost(&third, "order") },
+        .{ "host NaN, -1: provider", "A", nanHost(&third, "provider") },
+        .{ "host NaN, -1: shadowed", "provider$b", nanHost(&third, "shadowed") },
+    };
+
+    for (cases) |case| {
+        if (std.mem.eql(u8, case[1], case[2])) continue;
+        tally.failures += 1;
+        say("nan band: {s}: got {s}, want {s}\n", .{ case[0], case[2], case[1] });
+    }
+}
+
 fn run() void {
     var tally = corpus.Tally{};
 
@@ -270,6 +381,7 @@ fn run() void {
     for (DRIVER) |s| corpus.runSection(&tally, s, driverSubject);
 
     coverage(&tally);
+    nanBands(&tally);
 
     if (tally.entries == 0) {
         say("zig: no corpus entries ran\n", .{});

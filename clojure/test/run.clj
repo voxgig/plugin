@@ -13,6 +13,7 @@
             [voxgig.plugin.corpus :as corpus]
             [voxgig.plugin.driver :as driver]
             [voxgig.plugin.graph :as graph]
+            [voxgig.plugin.point :as point]
             [voxgig.plugin.ref :as r]
             [voxgig.plugin.resolve :as res]
             [voxgig.plugin.version :as v]
@@ -147,6 +148,69 @@
       (not= Double/NEGATIVE_INFINITY (value "-1e999"))
       (conj (str "past range: -1e999 is read as " (pr-str (value "-1e999")))))))
 
+;; JSON cannot state NaN, so the corpus holds no band of it.
+(defn- nan-band []
+  (let [nan Double/NaN
+        order (fn [& given]
+                (clojure.string/join
+                 " " (p/resolve-order
+                      (for [[ref pos & band] given]
+                        (cond-> {:ref ref :pos pos}
+                          (seq band) (assoc :order {"band" (first band)}))))))
+        pick (fn [& given]
+               (let [out (point/point-provider
+                          (vec (for [[ref band] given] {:ref ref :point "v" :fn nil :band band}))
+                          {"kind" "provider"})]
+                 (str (:ref (:winner out)) " over " (clojure.string/join " " (:shadowed out)))))
+        hosted (fn [bands last]
+                 (let [cmds (concat
+                             [{"do" "host" "points" {"v" {"kind" "provider"}}}]
+                             (for [[nm band] bands]
+                               {"do" "ready" "ref" (str "provider$" nm) "definition" "provider"
+                                "options" {"point" "v" "value" (clojure.string/upper-case nm)}
+                                "order" {"band" band}})
+                             [{"do" last "point" "v"}])
+                       result (get (driver/drive (vec cmds)) "result")]
+                   (if (sequential? result) (clojure.string/join " " result) (str result))))
+        ;; Every third band is NaN, in a list long enough for the library sort
+        ;; to check its comparator.
+        long-ref #(format "f%02d" %)
+        long-band #(if (zero? (mod % 3)) nan (mod (* % 13) 40))
+        long-order #(apply order (for [i (range 96)] [(long-ref i) i (long-band i)]))
+        long-pick #(apply pick (for [i (range 96)] [(long-ref i) (long-band i)]))
+        ;; The rule's answer for that list, from a sort of whole numbers.
+        zero-band #(if (zero? (mod % 3)) 0 (mod (* % 13) 40))
+        want-order (clojure.string/join
+                    " " (map long-ref (sort-by (juxt zero-band identity) (range 96))))
+        want-pick (let [refs (map long-ref (sort-by (juxt (comp - zero-band) long-ref) (range 96)))]
+                    (str (first refs) " over " (clojure.string/join " " (rest refs))))
+        first [["a" nan] ["b" 1] ["c" 0]]
+        second [["a" 1] ["b" nan] ["c" 0]]
+        third [["a" nan] ["b" -1]]
+        cases [["order: 1 then NaN" "a b" #(order ["b" 1 1] ["a" 0 nan])]
+               ["order: NaN twice" "a b" #(order ["b" 1 nan] ["a" 0 nan])]
+               ["order: 1, NaN, 0" "b c a" #(order ["a" 0 1] ["b" 1 nan] ["c" 2 0])]
+               ["order: NaN twice and none" "a b c" #(order ["b" 1 nan] ["c" 2 nan] ["a" 0])]
+               ["order: NaN then -1" "b a" #(order ["a" 0 nan] ["b" 1 -1])]
+               ["pick: NaN twice" "a over b" #(pick ["b" nan] ["a" nan])]
+               ["pick: 1, NaN, 2" "b over c a" #(pick ["c" 1] ["a" nan] ["b" 2])]
+               ["pick: -1 then NaN" "a over b" #(pick ["b" -1] ["a" nan])]
+               ["host NaN, 1, 0: order" "provider$a provider$c provider$b" #(hosted first "order")]
+               ["host NaN, 1, 0: provider" "B" #(hosted first "provider")]
+               ["host NaN, 1, 0: shadowed" "provider$a provider$c" #(hosted first "shadowed")]
+               ["host 1, NaN, 0: order" "provider$b provider$c provider$a" #(hosted second "order")]
+               ["host 1, NaN, 0: provider" "A" #(hosted second "provider")]
+               ["host 1, NaN, 0: shadowed" "provider$b provider$c" #(hosted second "shadowed")]
+               ["host NaN, -1: order" "provider$b provider$a" #(hosted third "order")]
+               ["host NaN, -1: provider" "A" #(hosted third "provider")]
+               ["host NaN, -1: shadowed" "provider$b" #(hosted third "shadowed")]
+               ["order: 96, every third NaN" want-order long-order]
+               ["pick: 96, every third NaN" want-pick long-pick]]]
+    (vec (for [[nm want run] cases
+               :let [got (try (run) (catch Throwable e (str "raised " (.getMessage e))))]
+               :when (not= want got)]
+           (str "nan band: " nm ": got " got ", want " want)))))
+
 (defn -main [& _]
   (let [spec (corpus/corpus)
         all (subjects)
@@ -154,7 +218,7 @@
                       {:failures [] :entries 0}
                       all)
         failures (concat (:failures state) (coverage spec (:entries state)) (native)
-                         (ratio-band) (past-range))]
+                         (ratio-band) (past-range) (nan-band))]
     (if (empty? failures)
       (do (println (str "clojure: " (:entries state) " corpus entries across "
                         (count all) " sections, all pass"))

@@ -56,9 +56,11 @@
 
 (defn band-of
   "Any number, as the double the canonical takes it for: `true` and
-  `\"2\"` are not bands, and clojure's `number?` excludes both."
+  `\"2\"` are not bands, and clojure's `number?` excludes both. NaN is no
+  band: it has no place in a sort."
   [v]
-  (if (number? v) (double v) 0.0))
+  (let [n (if (number? v) (double v) 0.0)]
+    (if (Double/isNaN n) 0.0 n)))
 
 (defn stable-sort-by
   "A STABLE sort by a key function.

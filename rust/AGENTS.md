@@ -27,7 +27,9 @@ both turn on it, and `declare/clear#empty-options` catches the second.
 **`as_int` is Num-and-integral on purpose.** A merge depth is an integer a
 document wrote as one; `true` is a `Bool` and `"2"` a `Str`, and neither is
 a depth. Do not "helpfully" coerce. A band is read with `as_num`, by the
-same rule: any `Num`, and nothing else.
+same rule: any `Num`, and nothing else. NaN is the one `Num` that is no
+band: `order::band_of` reads it as 0, for the order, the host's stamp and
+the provider pick alike, as a sort can panic on a long list that holds one.
 
 **No crate may be added.** `[dependencies]` is empty and §16 says it stays
 empty. If something needs JSON, it is in `value.rs`; if something needs a

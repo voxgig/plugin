@@ -29,7 +29,16 @@ public struct OrderNode: Sendable {
 public enum Order {
 
     public static func orderBand(_ b: OrderNode) -> Double {
-        return b.order.at("band").asDouble ?? 0
+        return bandOf(b.order.at("band"))
+    }
+
+    static func bandOf(_ value: Value) -> Double {
+        return asBand(value.asDouble ?? 0)
+    }
+
+    // NaN is no band: it has no place in a sort.
+    static func asBand(_ band: Double) -> Double {
+        return band.isNaN ? 0 : band
     }
 
     /// Was a constraint stated? An absent value and an EMPTY LIST are both

@@ -77,8 +77,11 @@ EXACT = 2 ** 53
 
 def bandof(value):
     """Any number, as the canonical takes it: a whole number past 2^53
-    is the double nearest it. `True` is an `int` to Python and no band."""
+    is the double nearest it. `True` is an `int` to Python and no band,
+    and NaN is none either: it has no place in a sort."""
     if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return 0
+    if value != value:
         return 0
     if isinstance(value, int) and EXACT < abs(value):
         try:

@@ -117,8 +117,8 @@ func Provider(bindings []Bound, spec Spec) (Picked, error) {
 	ranked := append([]Bound{}, bindings...)
 	sort.SliceStable(ranked, func(i, j int) bool {
 		a, b := ranked[i], ranked[j]
-		if a.Band != b.Band {
-			return a.Band > b.Band
+		if ab, bb := asband(a.Band), asband(b.Band); ab != bb {
+			return ab > bb
 		}
 		return a.Ref < b.Ref
 	})

@@ -165,6 +165,114 @@ let coverage (t : Corpus.tally) =
       (Printf.sprintf "only %d corpus entries ran; the corpus has far more"
          t.Corpus.entries)
 
+(* --- order: a band of NaN ------------------------------------------- *)
+
+let nanjoined list = String.concat " " (List.map V.as_str (V.items list))
+
+(* (ref, band, bare): `pos` is the ref's place in the alphabet. *)
+let nanorder given =
+  let bindings = V.vlist () in
+  List.iter
+    (fun (r, band, bare) ->
+      let b = V.vmap () in
+      V.set b "ref" (V.vstr r);
+      V.set b "pos" (V.vnum (float_of_int (Char.code r.[0] - Char.code 'a')));
+      if not bare then begin
+        let block = V.vmap () in
+        V.set block "band" (V.vnum band);
+        V.set b "order" block
+      end;
+      V.push bindings b)
+    given;
+  nanjoined (Order.resolveorder bindings V.vnull)
+
+let nanpick given =
+  let bindings =
+    List.map
+      (fun (r, band, _) ->
+        { Point.bref = r; bpoint = "v"; band; bhook = None; bchain = None })
+      given
+  in
+  match Point.pointprovider bindings false with
+  | Some winner, shadowed -> winner.Point.bref ^ " over " ^ nanjoined shadowed
+  | None, _ -> "none"
+
+let nanhost given last =
+  let cmds = V.vlist () in
+  let host = V.vmap () and points = V.vmap () and kind = V.vmap () in
+  V.set kind "kind" (V.vstr "provider");
+  V.set points "v" kind;
+  V.set host "do" (V.vstr "host");
+  V.set host "points" points;
+  V.push cmds host;
+  List.iter
+    (fun (r, band, _) ->
+      let ready = V.vmap () and options = V.vmap () and block = V.vmap () in
+      V.set options "point" (V.vstr "v");
+      V.set options "value" (V.vstr (String.uppercase_ascii r));
+      V.set block "band" (V.vnum band);
+      V.set ready "do" (V.vstr "ready");
+      V.set ready "ref" (V.vstr ("provider$" ^ r));
+      V.set ready "definition" (V.vstr "provider");
+      V.set ready "options" options;
+      V.set ready "order" block;
+      V.push cmds ready)
+    given;
+  let ask = V.vmap () in
+  V.set ask "do" (V.vstr last);
+  V.set ask "point" (V.vstr "v");
+  V.push cmds ask;
+  match V.get (Driver.drive cmds) "result" with
+  | V.List _ as result -> nanjoined result
+  | V.Str result -> result
+  | _ -> "?"
+
+(* JSON cannot state NaN, so the corpus holds no band of it. *)
+let nanbands (t : Corpus.tally) =
+  let first = [ ("a", nan, false); ("b", 1.0, false); ("c", 0.0, false) ] in
+  let second = [ ("a", 1.0, false); ("b", nan, false); ("c", 0.0, false) ] in
+  let third = [ ("a", nan, false); ("b", -1.0, false) ] in
+  List.iter
+    (fun (name, want, got) ->
+      if want <> got then begin
+        t.Corpus.failures <- t.Corpus.failures + 1;
+        print_endline
+          (Printf.sprintf "nan band: %s: got %s, want %s" name got want)
+      end)
+    [ ("order: 1 then NaN", "a b",
+       nanorder [ ("b", 1.0, false); ("a", nan, false) ]);
+      ("order: NaN then 1", "a b",
+       nanorder [ ("a", nan, false); ("b", 1.0, false) ]);
+      ("order: NaN twice", "a b",
+       nanorder [ ("b", nan, false); ("a", nan, false) ]);
+      ("order: 1, NaN, 0", "b c a",
+       nanorder [ ("a", 1.0, false); ("b", nan, false); ("c", 0.0, false) ]);
+      ("order: NaN twice and none", "a b c",
+       nanorder [ ("b", nan, false); ("c", nan, false); ("a", 0.0, true) ]);
+      ("order: NaN then -1", "b a",
+       nanorder [ ("a", nan, false); ("b", -1.0, false) ]);
+      ("pick: NaN twice", "a over b",
+       nanpick [ ("b", nan, false); ("a", nan, false) ]);
+      ("pick: 1, NaN, 2", "b over c a",
+       nanpick [ ("c", 1.0, false); ("a", nan, false); ("b", 2.0, false) ]);
+      ("pick: -1 then NaN", "a over b",
+       nanpick [ ("b", -1.0, false); ("a", nan, false) ]);
+      ("pick: NaN then -1", "a over b",
+       nanpick [ ("a", nan, false); ("b", -1.0, false) ]);
+      ("host NaN, 1, 0: order", "provider$a provider$c provider$b",
+       nanhost first "order");
+      ("host NaN, 1, 0: provider", "B", nanhost first "provider");
+      ("host NaN, 1, 0: shadowed", "provider$a provider$c",
+       nanhost first "shadowed");
+      ("host 1, NaN, 0: order", "provider$b provider$c provider$a",
+       nanhost second "order");
+      ("host 1, NaN, 0: provider", "A", nanhost second "provider");
+      ("host 1, NaN, 0: shadowed", "provider$b provider$c",
+       nanhost second "shadowed");
+      ("host NaN, -1: order", "provider$b provider$a", nanhost third "order");
+      ("host NaN, -1: provider", "A", nanhost third "provider");
+      ("host NaN, -1: shadowed", "provider$b", nanhost third "shadowed") ]
+
 let () =
   let t = { Corpus.entries = 0; failures = 0 } in
 
@@ -180,6 +288,7 @@ let () =
   List.iter (fun s -> Corpus.runsection t s driversubject) driver;
 
   coverage t;
+  nanbands t;
 
   if 0 = t.Corpus.entries then begin
     print_endline "ocaml: no corpus entries ran";

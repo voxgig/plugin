@@ -522,11 +522,11 @@ exercised rather than merely asserted by `check_probes.py`.
 
 ### 4.4 The ordering block
 
-§7 describes "an integer `order`" for a band while §9.1's document shows
-`"order": {"after": "retry"}` — a map. Both cannot be the spelling, and
-two spellings for one thing is the defect class this repo exists to
-avoid, so the corpus is the arbiter (as it is for §4 rule 5) and pins
-**one map**:
+§7 once described "an integer `order`" for a band while §9.1's document
+showed `"order": {"after": "retry"}` — a map. Both could not be the
+spelling, and two spellings for one thing is the defect class this repo
+exists to avoid, so the corpus was the arbiter (as it is for §4 rule 5)
+and pins **one map**:
 
 ```json
 { "order": { "before": "<ref|name>", "after": "<ref|name>", "band": 0 } }
@@ -574,11 +574,18 @@ the `order/list` entries were added.
 that has to be explained every time it is read. Every key is optional;
 absent `band` is `0`.
 
-§7 calls a band an integer. Every port takes any number and orders by
-it, as the canonical does, so a band of `0.5` runs between `0` and `1`
-and a band of `1e300` after every other. Text or a boolean is no band,
-and reads as `0`. A band is the double `JSON.parse` would give: a whole
-number past 2^53 is the double nearest it, and negative zero is zero.
+A band is any number. Every port orders by it, as the canonical does,
+so a band of `0.5` runs between `0` and `1` and a band of `1e300` after
+every other. Text or a boolean is no band, and reads as `0`. A band is
+the double `JSON.parse` would give: a whole number past 2^53 is the
+double nearest it, and negative zero is zero.
+
+`NaN` is no band either, and reads as `0`: it has no place in a sort,
+and a sort given one answers differently from one language to the next.
+JSON cannot state `NaN`, so the corpus holds no entry for it. Only a
+host built in code can give one, and each port's own tests hold the
+rule, in the order, in the band the host stamps and in the provider
+pick.
 
 Matching is **by ref, or by name across all of that definition's
 instances** (§7) — so `after: "retry"` orders behind every instance of

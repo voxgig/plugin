@@ -9,6 +9,7 @@
 -- reason.
 
 local T = require 'plugin.types'
+local Ord = require 'plugin.order'
 
 local M = {}
 
@@ -92,7 +93,8 @@ function M.point_provider(bindings, spec)
   end
 
   local ranked = T.stable_sort(bindings, function(a, b)
-    if a.band ~= b.band then return a.band > b.band end
+    local ab, bb = Ord.band_of(a.band), Ord.band_of(b.band)
+    if ab ~= bb then return ab > bb end
     return a.ref < b.ref
   end)
   local shadowed = {}

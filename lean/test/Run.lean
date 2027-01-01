@@ -156,6 +156,78 @@ def coverage (cor : Value) (tally : IO.Ref Tally) : IO Unit := do
     bad ("only " ++ toString t.entries
       ++ " corpus entries ran; the corpus has far more")
 
+-- --- order: a band of NaN ----------------------------------------------
+
+def nanJoined (list : Value) : String :=
+  String.intercalate " " (list.items.map (·.asStr))
+
+/-- `(ref, band)`, with `none` for a feature that states no band. `pos`
+is the ref's place in the alphabet. -/
+def nanOrder (given : List (String × Option Float)) : PluginM String := do
+  let bindings := given.map (fun (r, band) =>
+    let place := (r.toList.headD 'a').toNat - 'a'.toNat
+    let b := (Value.vmap.set "ref" (.str r)).set "pos" (.num (Float.ofNat place))
+    match band with
+    | some n => b.set "order" (Value.vmap.set "band" (.num n))
+    | none => b)
+  return nanJoined (← resolveOrder (.list bindings) .null)
+
+def nanPick (given : List (String × Float)) : PluginM String := do
+  let bounds := given.map (fun (r, band) => ({ ref := r, point := "v", band := band } : Bound))
+  let (winner, shadowed) ← rankProviders bounds false
+  return (winner.map (·.ref)).getD "none" ++ " over " ++ nanJoined shadowed
+
+def nanHost (given : List (String × Float)) (last : String) : PluginM String := do
+  let host := (Value.vmap.set "do" (.str "host")).set "points"
+    (Value.vmap.set "v" (Value.vmap.set "kind" (.str "provider")))
+  let readies := given.map (fun (r, band) =>
+    let options := (Value.vmap.set "point" (.str "v")).set "value" (.str r.toUpper)
+    let ready := (Value.vmap.set "do" (.str "ready")).set "ref" (.str ("provider$" ++ r))
+    ((ready.set "definition" (.str "provider")).set "options" options).set "order"
+      (Value.vmap.set "band" (.num band)))
+  let ask := (Value.vmap.set "do" (.str last)).set "point" (.str "v")
+  let result := (← drive (.list ([host] ++ readies ++ [ask]))).get "result"
+  return match result with
+    | .list _ => nanJoined result
+    | .str text => text
+    | _ => "?"
+
+/-- JSON cannot state NaN, so the corpus holds no band of it. -/
+def nanBands (tally : IO.Ref Tally) : IO Unit := do
+  let nan : Float := 0.0 / 0.0
+  let first := [("a", nan), ("b", 1.0), ("c", 0.0)]
+  let second := [("a", 1.0), ("b", nan), ("c", 0.0)]
+  let third := [("a", nan), ("b", -1.0)]
+  let asked : List (String × String × PluginM String) := [
+    ("order: 1 then NaN", "a b", nanOrder [("b", some 1.0), ("a", some nan)]),
+    ("order: NaN then 1", "a b", nanOrder [("a", some nan), ("b", some 1.0)]),
+    ("order: NaN twice", "a b", nanOrder [("b", some nan), ("a", some nan)]),
+    ("order: 1, NaN, 0", "b c a", nanOrder [("a", some 1.0), ("b", some nan), ("c", some 0.0)]),
+    ("order: NaN twice and none", "a b c", nanOrder [("b", some nan), ("c", some nan), ("a", none)]),
+    ("order: NaN then -1", "b a", nanOrder [("a", some nan), ("b", some (-1.0))]),
+    ("pick: NaN twice", "a over b", nanPick [("b", nan), ("a", nan)]),
+    ("pick: 1, NaN, 2", "b over c a", nanPick [("c", 1.0), ("a", nan), ("b", 2.0)]),
+    ("pick: -1 then NaN", "a over b", nanPick [("b", -1.0), ("a", nan)]),
+    ("pick: NaN then -1", "a over b", nanPick [("a", nan), ("b", -1.0)]),
+    ("host NaN, 1, 0: order", "provider$a provider$c provider$b", nanHost first "order"),
+    ("host NaN, 1, 0: provider", "B", nanHost first "provider"),
+    ("host NaN, 1, 0: shadowed", "provider$a provider$c", nanHost first "shadowed"),
+    ("host 1, NaN, 0: order", "provider$b provider$c provider$a", nanHost second "order"),
+    ("host 1, NaN, 0: provider", "A", nanHost second "provider"),
+    ("host 1, NaN, 0: shadowed", "provider$b provider$c", nanHost second "shadowed"),
+    ("host NaN, -1: order", "provider$b provider$a", nanHost third "order"),
+    ("host NaN, -1: provider", "A", nanHost third "provider"),
+    ("host NaN, -1: shadowed", "provider$b", nanHost third "shadowed")]
+
+  for (name, want, run) in asked do
+    let outcome ← run.run
+    let got := match outcome with
+      | .ok s => s
+      | .error e => "raised " ++ e.code
+    if got != want then
+      tally.modify (fun t => { t with failures := t.failures + 1 })
+      IO.println ("nan band: " ++ name ++ ": got " ++ got ++ ", want " ++ want)
+
 def main : IO Unit := do
   let cor ← loadCorpus
   let tally ← IO.mkRef ({} : Tally)
@@ -173,6 +245,7 @@ def main : IO Unit := do
     runSection cor tally s driverSubject
 
   coverage cor tally
+  nanBands tally
 
   let t ← tally.get
   if t.entries == 0 then

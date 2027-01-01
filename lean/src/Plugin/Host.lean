@@ -371,7 +371,7 @@ def boundOn (h : HostState) (point : String) : PluginM (List Bound) := do
       -- The band is the INSTANCE's ordering block (§7), stamped by the
       -- host. A plugin passing its own would be ranking itself above the
       -- order its document declared.
-      let bandv := let x := (← e.order.get).get "band"; if x.isNum then x.asNum else 0.0
+      let bandv := orderBand ((← e.order.get).get "band")
       for b in ← e.bindings.get do
         if b.point == point then out := out ++ [{ b with band := bandv }]
   return out
@@ -459,7 +459,10 @@ def rankProviders (bs : List Bound) (exclusive : Bool)
   -- HIGHEST band wins, unlike hook and chain; ties break by ref sort,
   -- which is a TOTAL order.
   let ranked := Value.sortWith
-    (fun a b => if a.band != b.band then a.band > b.band else Value.strLe a.ref b.ref) bs
+    (fun a b =>
+      let ab := asBand a.band
+      let bb := asBand b.band
+      if ab != bb then ab > bb else Value.strLe a.ref b.ref) bs
   return (ranked.head?, .list ((ranked.drop 1).map (fun b => Value.str b.ref)))
 
 def hostProvider (h : HostState) (point : String) (arg : Value) : PluginM (Option Value) := do

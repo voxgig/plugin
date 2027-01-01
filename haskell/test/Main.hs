@@ -9,11 +9,14 @@ module Main (main) where
 import Capability (resolveCapability)
 import Config (normalizeConfig, resolveOptions)
 import Corpus
+import Data.Char (toUpper)
 import Data.IORef
 import Data.List (isPrefixOf, sort)
 import Driver (drive)
 import Env (applyEnv)
 import Graph (resolveGraph)
+import Order (resolveOrder)
+import Point (Bound (..), pointProvider)
 import Ref
 import Resolve (resolveCandidates, resolveFrom)
 import System.Exit (ExitCode (..), exitWith)
@@ -169,6 +172,82 @@ coverage cor tally = do
     then bad ("only " ++ show (tEntries t) ++ " corpus entries ran; the corpus has far more")
     else return ()
 
+-- --- order: a band of NaN -------------------------------------------
+
+nanJoined :: Value -> String
+nanJoined = unwords . map asStr . vitems
+
+-- | @(ref, band)@, with 'Nothing' for a feature that states no band.
+-- @pos@ is the ref's place in the alphabet.
+nanOrder :: [(String, Maybe Double)] -> IO String
+nanOrder given = nanJoined <$> resolveOrder (VList (map binding given)) VNull
+  where
+    place r = sum [fromEnum c - fromEnum 'a' | c <- take 1 r]
+    binding (r, band) =
+      VMap
+        ( [("ref", VStr r), ("pos", VNum (fromIntegral (place r)))]
+            ++ maybe [] (\b -> [("order", VMap [("band", VNum b)])]) band )
+
+nanPick :: [(String, Double)] -> IO String
+nanPick given = do
+  (winner, shadowed) <- pointProvider [Bound r "v" band Nothing Nothing | (r, band) <- given] False
+  return (maybe "none" bRef winner ++ " over " ++ nanJoined shadowed)
+
+nanHost :: [(String, Double)] -> String -> IO String
+nanHost given lastly = do
+  out <- drive (VList ([host] ++ map ready given ++ [ask]))
+  return (case vget out "result" of
+    result@(VList _) -> nanJoined result
+    VStr result -> result
+    _ -> "?")
+  where
+    host = VMap [("do", VStr "host"), ("points", VMap [("v", VMap [("kind", VStr "provider")])])]
+    ask = VMap [("do", VStr lastly), ("point", VStr "v")]
+    ready (r, band) =
+      VMap
+        [ ("do", VStr "ready")
+        , ("ref", VStr ("provider$" ++ r))
+        , ("definition", VStr "provider")
+        , ("options", VMap [("point", VStr "v"), ("value", VStr (map toUpper r))])
+        , ("order", VMap [("band", VNum band)]) ]
+
+-- | JSON cannot state NaN, so the corpus holds no band of it.
+nanBands :: IORef Tally -> IO ()
+nanBands tally = mapM_ ask cases
+  where
+    nan = 0 / 0 :: Double
+    first = [("a", nan), ("b", 1), ("c", 0)]
+    second = [("a", 1), ("b", nan), ("c", 0)]
+    third = [("a", nan), ("b", -1)]
+    cases =
+      [ ("order: 1 then NaN", "a b", nanOrder [("b", Just 1), ("a", Just nan)])
+      , ("order: NaN then 1", "a b", nanOrder [("a", Just nan), ("b", Just 1)])
+      , ("order: NaN twice", "a b", nanOrder [("b", Just nan), ("a", Just nan)])
+      , ("order: 1, NaN, 0", "b c a", nanOrder [("a", Just 1), ("b", Just nan), ("c", Just 0)])
+      , ("order: NaN twice and none", "a b c", nanOrder [("b", Just nan), ("c", Just nan), ("a", Nothing)])
+      , ("order: NaN then -1", "b a", nanOrder [("a", Just nan), ("b", Just (-1))])
+      , ("pick: NaN twice", "a over b", nanPick [("b", nan), ("a", nan)])
+      , ("pick: 1, NaN, 2", "b over c a", nanPick [("c", 1), ("a", nan), ("b", 2)])
+      , ("pick: -1 then NaN", "a over b", nanPick [("b", -1), ("a", nan)])
+      , ("pick: NaN then -1", "a over b", nanPick [("a", nan), ("b", -1)])
+      , ("host NaN, 1, 0: order", "provider$a provider$c provider$b", nanHost first "order")
+      , ("host NaN, 1, 0: provider", "B", nanHost first "provider")
+      , ("host NaN, 1, 0: shadowed", "provider$a provider$c", nanHost first "shadowed")
+      , ("host 1, NaN, 0: order", "provider$b provider$c provider$a", nanHost second "order")
+      , ("host 1, NaN, 0: provider", "A", nanHost second "provider")
+      , ("host 1, NaN, 0: shadowed", "provider$b provider$c", nanHost second "shadowed")
+      , ("host NaN, -1: order", "provider$b provider$a", nanHost third "order")
+      , ("host NaN, -1: provider", "A", nanHost third "provider")
+      , ("host NaN, -1: shadowed", "provider$b", nanHost third "shadowed") ]
+    ask :: (String, String, IO String) -> IO ()
+    ask (name, want, run) = do
+      got <- run
+      if got /= want
+        then do
+          modifyIORef' tally (\t -> t {tFailures = tFailures t + 1})
+          putStrLn ("nan band: " ++ name ++ ": got " ++ got ++ ", want " ++ want)
+        else return ()
+
 main :: IO ()
 main = do
   cor <- loadCorpus
@@ -186,6 +265,7 @@ main = do
   mapM_ (\s -> runSection cor tally s driverSubject) driverSections
 
   coverage cor tally
+  nanBands tally
 
   t <- readIORef tally
   if tEntries t == 0

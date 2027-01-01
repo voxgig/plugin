@@ -116,7 +116,7 @@ object Point {
         }
 
         // Zero less the band, not its negation, which gives zero two signs.
-        val ranked = Types.stableSortBy(bindings) { listOf(0.0 - it.band, it.ref) }
+        val ranked = Types.stableSortBy(bindings) { listOf(0.0 - Types.bandOf(it.band), it.ref) }
         return Picked(ranked[0], ranked.drop(1).map { it.ref })
     }
 }

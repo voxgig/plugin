@@ -6,6 +6,7 @@
  */
 
 #include <locale.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -18,6 +19,8 @@
 #include "../src/env.h"
 #include "../src/config.h"
 #include "../src/graph.h"
+#include "../src/order.h"
+#include "../src/point.h"
 #include "driver.h"
 
 /* --- ref: the four pure functions ----------------------------------- */
@@ -412,6 +415,141 @@ static void numbers(Tally *t) {
   }
 }
 
+/* --- order: a band of NaN ------------------------------------------- */
+
+/* JSON cannot state NaN, so the corpus holds no band of it. */
+typedef struct NanGiven { const char *ref; double band; bool bare; } NanGiven;
+
+typedef struct NanCase {
+  const char *name;
+  const char *want;
+  const char *run;
+  NanGiven given[3];
+} NanCase;
+
+#define NAN_FIRST { { "a", NAN, false }, { "b", 1, false }, { "c", 0, false } }
+#define NAN_SECOND { { "a", 1, false }, { "b", NAN, false }, { "c", 0, false } }
+#define NAN_THIRD { { "a", NAN, false }, { "b", -1, false }, { NULL, 0, false } }
+
+static const NanCase NANCASES[] = {
+  { "order: 1 then NaN", "a b", "pure",
+    { { "b", 1, false }, { "a", NAN, false }, { NULL, 0, false } } },
+  { "order: NaN twice", "a b", "pure",
+    { { "b", NAN, false }, { "a", NAN, false }, { NULL, 0, false } } },
+  { "order: 1, NaN, 0", "b c a", "pure",
+    { { "a", 1, false }, { "b", NAN, false }, { "c", 0, false } } },
+  { "order: NaN twice and none", "a b c", "pure",
+    { { "b", NAN, false }, { "c", NAN, false }, { "a", 0, true } } },
+  { "order: NaN then -1", "b a", "pure",
+    { { "a", NAN, false }, { "b", -1, false }, { NULL, 0, false } } },
+  { "order: NaN then 1", "a b", "pure",
+    { { "a", NAN, false }, { "b", 1, false }, { NULL, 0, false } } },
+  { "pick: NaN then -1", "a over b", "pick",
+    { { "a", NAN, false }, { "b", -1, false }, { NULL, 0, false } } },
+  { "pick: NaN twice", "a over b", "pick",
+    { { "b", NAN, false }, { "a", NAN, false }, { NULL, 0, false } } },
+  { "pick: 1, NaN, 2", "b over c a", "pick",
+    { { "c", 1, false }, { "a", NAN, false }, { "b", 2, false } } },
+  { "pick: -1 then NaN", "a over b", "pick",
+    { { "b", -1, false }, { "a", NAN, false }, { NULL, 0, false } } },
+  { "host NaN, 1, 0: order", "provider$a provider$c provider$b", "order", NAN_FIRST },
+  { "host NaN, 1, 0: provider", "B", "provider", NAN_FIRST },
+  { "host NaN, 1, 0: shadowed", "provider$a provider$c", "shadowed", NAN_FIRST },
+  { "host 1, NaN, 0: order", "provider$b provider$c provider$a", "order", NAN_SECOND },
+  { "host 1, NaN, 0: provider", "A", "provider", NAN_SECOND },
+  { "host 1, NaN, 0: shadowed", "provider$b provider$c", "shadowed", NAN_SECOND },
+  { "host NaN, -1: order", "provider$b provider$a", "order", NAN_THIRD },
+  { "host NaN, -1: provider", "A", "provider", NAN_THIRD },
+  { "host NaN, -1: shadowed", "provider$b", "shadowed", NAN_THIRD },
+};
+
+static const char *nanjoined(Value *list) {
+  static char out[128];
+  out[0] = 0;
+  for (size_t i = 0; i < vlen(list); i++) {
+    if (0 < i) strcat(out, " ");
+    strcat(out, vasstr(vat(list, i)));
+  }
+  return out;
+}
+
+static const char *nanorder(const NanGiven *given) {
+  Value *bindings = vlist();
+  for (size_t i = 0; i < 3 && NULL != given[i].ref; i++) {
+    Value *b = vmap();
+    vset(b, "ref", vstr(given[i].ref));
+    vset(b, "pos", vnum((double)(given[i].ref[0] - 'a')));
+    if (!given[i].bare) {
+      Value *block = vmap();
+      vset(block, "band", vnum(given[i].band));
+      vset(b, "order", block);
+    }
+    vpush(bindings, b);
+  }
+  return nanjoined(resolveorder(bindings, vnull()));
+}
+
+static const char *nanpick(const NanGiven *given) {
+  static char out[160];
+  Bound bounds[3];
+  Bound *list[3];
+  size_t n = 0;
+  for (; n < 3 && NULL != given[n].ref; n++) {
+    memset(&bounds[n], 0, sizeof(Bound));
+    bounds[n].ref = given[n].ref;
+    bounds[n].point = "v";
+    bounds[n].band = given[n].band;
+    list[n] = &bounds[n];
+  }
+  Value *shadowed = NULL;
+  Bound *winner = point_provider(list, n, false, &shadowed);
+  snprintf(out, sizeof(out), "%s over %s", winner->ref, nanjoined(shadowed));
+  return out;
+}
+
+static const char *nanhost(const NanGiven *given, const char *last) {
+  Value *cmds = vlist();
+  Value *host = vmap(), *points = vmap(), *kind = vmap(), *ask = vmap();
+  vset(kind, "kind", vstr("provider"));
+  vset(points, "v", kind);
+  vset(host, "do", vstr("host"));
+  vset(host, "points", points);
+  vpush(cmds, host);
+  for (size_t i = 0; i < 3 && NULL != given[i].ref; i++) {
+    char ref[16];
+    char value[2] = { (char)(given[i].ref[0] - 'a' + 'A'), 0 };
+    Value *ready = vmap(), *options = vmap(), *block = vmap();
+    snprintf(ref, sizeof(ref), "provider$%s", given[i].ref);
+    vset(options, "point", vstr("v"));
+    vset(options, "value", vstr(value));
+    vset(block, "band", vnum(given[i].band));
+    vset(ready, "do", vstr("ready"));
+    vset(ready, "ref", vstr(ref));
+    vset(ready, "definition", vstr("provider"));
+    vset(ready, "options", options);
+    vset(ready, "order", block);
+    vpush(cmds, ready);
+  }
+  vset(ask, "do", vstr(last));
+  vset(ask, "point", vstr("v"));
+  vpush(cmds, ask);
+  Value *result = vget(drive(cmds), "result");
+  VKind tag = NULL == result ? VNULL : result->kind;
+  return VLIST == tag ? nanjoined(result) : VSTR == tag ? result->str : "?";
+}
+
+static void nanbands(Tally *t) {
+  for (size_t i = 0; i < sizeof(NANCASES) / sizeof(NANCASES[0]); i++) {
+    const NanCase *c = &NANCASES[i];
+    const char *got = 0 == strcmp("pure", c->run) ? nanorder(c->given)
+                    : 0 == strcmp("pick", c->run) ? nanpick(c->given)
+                    : nanhost(c->given, c->run);
+    if (0 == strcmp(c->want, got)) continue;
+    t->failures++;
+    printf("nan band: %s: got %s, want %s\n", c->name, got, c->want);
+  }
+}
+
 int main(void) {
   Tally t = { 0, 0 };
 
@@ -434,6 +572,7 @@ int main(void) {
 
   coverage(&t);
   numbers(&t);
+  nanbands(&t);
 
   if (0 == t.entries) {
     printf("c: no corpus entries ran\n");
