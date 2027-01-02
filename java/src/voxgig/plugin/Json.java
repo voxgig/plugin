@@ -1,5 +1,8 @@
 package voxgig.plugin;
 
+import java.math.BigDecimal;
+import java.math.MathContext;
+import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -60,16 +63,9 @@ public final class Json {
       out.append(((Boolean) value) ? "true" : "false");
       return;
     }
-    if (value instanceof Double) {
-      double n = (Double) value;
-      // An integral double prints without a fractional part, so a `pos` of
-      // 3 renders as `3` and not `3.0` - JSON has one number type and the
-      // corpus writes them as it means them.
-      if (n == Math.floor(n) && !Double.isInfinite(n) && Math.abs(n) < 1e15) {
-        out.append((long) n);
-      } else {
-        out.append(n);
-      }
+    // A host's own number type is written as the double nearest it.
+    if (value instanceof Number) {
+      out.append(writeNumber(((Number) value).doubleValue()));
       return;
     }
     if (value instanceof String) {
@@ -107,6 +103,59 @@ public final class Json {
     // A host object published through `exports` (§11) - the library never
     // inspects one and nothing in the corpus compares one.
     out.append("\"(opaque)\"");
+  }
+
+  /**
+   * A number as {@code JSON.stringify} writes it: the fewest digits that
+   * read back, plain from 1e-6 up to 1e21 and with an exponent outside
+   * that. NaN and the infinities are {@code null}. {@code Double.toString}
+   * has a layout of its own, and writes the smallest double as
+   * {@code 4.9E-324}.
+   */
+  private static String writeNumber(double value) {
+    if (Double.isNaN(value) || Double.isInfinite(value)) {
+      return "null";
+    }
+    if (0 == value) {
+      return "0";
+    }
+
+    double mag = Math.abs(value);
+    BigDecimal exact = new BigDecimal(mag);
+    BigDecimal near = exact;
+    for (int places = 1; places <= 17; places++) {
+      near = exact.round(new MathContext(places, RoundingMode.HALF_EVEN));
+      if (mag == near.doubleValue()) {
+        break;
+      }
+      // The doubles below a power of two lie closer than those above it,
+      // so the text one step the other way may read back where the
+      // nearest does not.
+      BigDecimal other =
+          0 > near.compareTo(exact) ? near.add(near.ulp()) : near.subtract(near.ulp());
+      if (mag == other.doubleValue()) {
+        near = other;
+        break;
+      }
+    }
+
+    near = near.stripTrailingZeros();
+    String digits = near.unscaledValue().toString();
+    int count = digits.length();
+    int point = count - near.scale();
+    String sign = value < 0 ? "-" : "";
+
+    if (count <= point && point <= 21) {
+      return sign + digits + "0".repeat(point - count);
+    }
+    if (0 < point && point <= 21) {
+      return sign + digits.substring(0, point) + "." + digits.substring(point);
+    }
+    if (-6 < point && point <= 0) {
+      return sign + "0." + "0".repeat(-point) + digits;
+    }
+    String head = digits.substring(0, 1) + (1 < count ? "." + digits.substring(1) : "");
+    return sign + head + (point < 1 ? "e-" : "e+") + Math.abs(point - 1);
   }
 
   private static void writeString(String text, StringBuilder out) {

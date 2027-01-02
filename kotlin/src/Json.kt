@@ -1,5 +1,8 @@
 package voxgig.plugin
 
+import java.math.BigDecimal
+import java.math.MathContext
+import java.math.RoundingMode
 import java.util.TreeMap
 
 /**
@@ -32,12 +35,24 @@ object Json {
         return out.toString()
     }
 
+    /**
+     * A value where text was wanted, as the canonical's `+` joins it into a
+     * message: a number as JavaScript's `String` writes it, which names NaN
+     * and an infinity, and any other value as Kotlin writes it.
+     */
+    fun joined(value: Any?): String {
+        if (value !is Number) return "$value"
+        val n = value.toDouble()
+        if (n.isNaN()) return "NaN"
+        if (n.isInfinite()) return if (0.0 < n) "Infinity" else "-Infinity"
+        return writeNumber(n)
+    }
+
     private fun writeTo(value: Any?, out: StringBuilder) {
         when (value) {
             null -> out.append("null")
             is Boolean -> out.append(if (value) "true" else "false")
-            is Double -> out.append(writeNumber(value))
-            is Int -> out.append(value.toString())
+            is Number -> out.append(writeNumber(value.toDouble()))
             is String -> writeString(value, out)
             is List<*> -> {
                 out.append('[')
@@ -64,17 +79,49 @@ object Json {
     }
 
     /**
-     * A whole double renders WITHOUT its fraction, so `1.0` and `1` spell the
-     * same. Every number in this port is a `Double`, so without this every
-     * message and every encoded expectation would read `1.0` where the
-     * corpus wrote `1`.
+     * A number as `JSON.stringify` writes it: the fewest digits that read
+     * back, plain from 1e-6 up to 1e21 and with an exponent outside that.
+     * NaN and the infinities are `null`. `Double.toString` has a layout of
+     * its own, and writes the smallest double as `4.9E-324`.
      */
-    private fun writeNumber(value: Double): String =
-        if (value == Math.floor(value) && !value.isInfinite()) {
-            value.toLong().toString()
-        } else {
-            value.toString()
+    private fun writeNumber(value: Double): String {
+        if (value.isNaN() || value.isInfinite()) return "null"
+        if (0.0 == value) return "0"
+
+        val mag = Math.abs(value)
+        val exact = BigDecimal(mag)
+        var near = exact
+        for (places in 1..17) {
+            near = exact.round(MathContext(places, RoundingMode.HALF_EVEN))
+            if (mag == near.toDouble()) break
+            // The doubles below a power of two lie closer than those above
+            // it, so the text one step the other way may read back where
+            // the nearest does not.
+            val other = if (near < exact) near.add(near.ulp()) else near.subtract(near.ulp())
+            if (mag == other.toDouble()) {
+                near = other
+                break
+            }
         }
+
+        near = near.stripTrailingZeros()
+        val digits = near.unscaledValue().toString()
+        val count = digits.length
+        val point = count - near.scale()
+        val sign = if (value < 0) "-" else ""
+
+        if (count <= point && point <= 21) {
+            return sign + digits + "0".repeat(point - count)
+        }
+        if (0 < point && point <= 21) {
+            return sign + digits.substring(0, point) + "." + digits.substring(point)
+        }
+        if (-6 < point && point <= 0) {
+            return sign + "0." + "0".repeat(-point) + digits
+        }
+        val head = digits.substring(0, 1) + if (1 < count) "." + digits.substring(1) else ""
+        return sign + head + (if (point < 1) "e-" else "e+") + Math.abs(point - 1)
+    }
 
     private fun writeString(value: String, out: StringBuilder) {
         out.append('"')

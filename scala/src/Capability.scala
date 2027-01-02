@@ -42,7 +42,8 @@ object Capability {
         if (absent) List(KNum(0), KNum(0), KNum(0))
         else Version.versionParts(version).map(n => KNum(-n))
       ),
-      KNum(prov.at("priority").asDouble.getOrElse(0.0)),
+      // Read as a band is: what is no number is none given.
+      KNum(Order.bandOf(prov.at("priority"))),
       KNum(cand.at("pos").asDouble.getOrElse(0.0))
     )
   }

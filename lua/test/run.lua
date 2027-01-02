@@ -284,6 +284,153 @@ do
   end
 end
 
+-- A priority JSON cannot state, so the corpus holds none of these.
+do
+  local nan, inf = 0 / 0, 1 / 0
+
+  local function rank(...)
+    local candidates = {}
+    for _, one in ipairs({ ... }) do
+      candidates[#candidates + 1] = T.map({
+        ref = one[1], pos = one[2], provides = T.map({ name = 's', priority = one[3] }),
+      })
+    end
+    local refs = {}
+    for _, c in ipairs(P.resolve_capability(T.map({ name = 's' }), T.list(candidates))) do
+      refs[#refs + 1] = T.getv(c, 'ref')
+    end
+    return table.concat(refs, ' ')
+  end
+
+  -- Every step-th priority is NaN, in a list long enough for any sort. The
+  -- want is worked out here, NaN as 0 and then by place, and the mark is
+  -- the same sum in every port.
+  local function long(count, step)
+    local given, keys = {}, {}
+    for i = 0, count - 1 do
+      local key = (i * 13) % 40 - 20
+      given[#given + 1] = { 'r' .. i, i, 0 == i % step and nan or key }
+      keys[#keys + 1] = { 0 == i % step and 0 or key, i }
+    end
+    table.sort(keys, function(a, b)
+      if a[1] ~= b[1] then return a[1] < b[1] end
+      return a[2] < b[2]
+    end)
+    local refs, mark = {}, 0
+    for place, key in ipairs(keys) do
+      refs[#refs + 1] = 'r' .. key[2]
+      mark = mark + place * key[2]
+    end
+    return tostring(rank(table.unpack(given)) == table.concat(refs, ' ')) .. ' ' .. mark
+  end
+
+  for _, case in ipairs({
+    { 'NaN then -1', 'b a', function() return rank({ 'a', 0, nan }, { 'b', 1, -1 }) end },
+    { 'NaN then 1', 'a b', function() return rank({ 'a', 0, nan }, { 'b', 1, 1 }) end },
+    { '1 then NaN', 'b a', function() return rank({ 'a', 0, 1 }, { 'b', 1, nan }) end },
+    { '-1 then NaN', 'a b', function() return rank({ 'a', 0, -1 }, { 'b', 1, nan }) end },
+    { 'NaN twice', 'a b', function() return rank({ 'b', 1, nan }, { 'a', 0, nan }) end },
+    { 'NaN and none', 'a b', function() return rank({ 'b', 1, nan }, { 'a', 0 }) end },
+    { 'none and NaN', 'a b', function() return rank({ 'b', 1 }, { 'a', 0, nan }) end },
+    { '1, NaN, -1', 'c b a', function() return rank({ 'a', 0, 1 }, { 'b', 1, nan }, { 'c', 2, -1 }) end },
+    { 'infinite then 1e308', 'b a', function() return rank({ 'a', 0, inf }, { 'b', 1, 1e308 }) end },
+    { '1e308 then infinite', 'a b', function() return rank({ 'a', 0, 1e308 }, { 'b', 1, inf }) end },
+    { '-1e308 then -infinite', 'b a', function() return rank({ 'a', 0, -1e308 }, { 'b', 1, -inf }) end },
+    { '-infinite then -1e308', 'a b', function() return rank({ 'a', 0, -inf }, { 'b', 1, -1e308 }) end },
+    { 'infinite twice', 'a b', function() return rank({ 'b', 1, inf }, { 'a', 0, inf }) end },
+    { '-infinite twice', 'a b', function() return rank({ 'b', 1, -inf }, { 'a', 0, -inf }) end },
+    { 'infinite then -infinite', 'b a', function() return rank({ 'a', 0, inf }, { 'b', 1, -inf }) end },
+    { '-infinite then infinite', 'a b', function() return rank({ 'a', 0, -inf }, { 'b', 1, inf }) end },
+    { '0 then -0', 'a b', function() return rank({ 'b', 1, -0.0 }, { 'a', 0, 0 }) end },
+    { '-0 then 0', 'a b', function() return rank({ 'b', 1, 0 }, { 'a', 0, -0.0 }) end },
+    { '-0 among fractions', 'd b c a', function()
+      return rank({ 'a', 0, 0.5 }, { 'b', 1, -0.0 }, { 'c', 2, 0 }, { 'd', 3, -0.5 })
+    end },
+    -- Lua's own whole numbers.
+    { 'two that share a double', 'a b', function()
+      return rank({ 'b', 1, 9007199254740992 }, { 'a', 0, 9007199254740993 })
+    end },
+    { 'two that share a double, the other way', 'a b', function()
+      return rank({ 'b', 1, 9007199254740993 }, { 'a', 0, 9007199254740992 })
+    end },
+    { 'the largest whole number, then 2^63', 'a b', function()
+      return rank({ 'b', 1, 2.0 ^ 63 }, { 'a', 0, math.maxinteger })
+    end },
+    { 'the least whole number, then -2^63', 'a b', function()
+      return rank({ 'b', 1, -(2.0 ^ 63) }, { 'a', 0, math.mininteger })
+    end },
+    { '96, every third NaN', 'true 250013', function() return long(96, 3) end },
+    { '40, every third NaN', 'true 14902', function() return long(40, 3) end },
+    { '128, every second NaN', 'true 563670', function() return long(128, 2) end },
+    { '200, every fifth NaN', 'true 2007400', function() return long(200, 5) end },
+  }) do
+    local ok, got = pcall(case[3])
+    if not ok then got = 'raised ' .. tostring(got) end
+    if case[2] ~= got then
+      FAILURES[#FAILURES + 1] = 'priority: ' .. case[1] .. ': got ' .. got .. ', want ' .. case[2]
+    end
+  end
+end
+
+-- A number is written as JSON.stringify writes it. The corpus cannot state
+-- NaN, an infinity or negative zero, and a whole number past 2^53 is Lua's
+-- own, so they are tried here.
+do
+  local nan, inf, tiny = 0 / 0, 1 / 0, 5e-324
+
+  local function refused(shape)
+    local ok, err = pcall(P.resolve_options, T.map({ ref = 'r', shape = shape }))
+    if ok then return 'no error' end
+    return T.message(err)
+  end
+
+  local function check(given, want)
+    local ok, got = pcall(T.encode, given)
+    if not ok then got = 'raised ' .. tostring(got) end
+    if want ~= got then
+      FAILURES[#FAILURES + 1] = 'number: ' .. want .. ' is written as ' .. got
+    end
+    local message = refused(T.map({ m = T.map({ ['$MERGE'] = given }) }))
+    local head = 'plugin/plugin_shape_invalid: invalid $MERGE directive at m: ' .. want .. ' ['
+    if head ~= message:sub(1, #head) then
+      FAILURES[#FAILURES + 1] = 'number: ' .. want .. ' in a message: ' .. message
+    end
+    message = refused(T.map({ m = T.map({ ['$MERGE'] = T.map({ deep = given }) }) }))
+    head = 'plugin/plugin_shape_invalid: invalid $MERGE deep at m: ' .. want .. ' ['
+    if 'no error' ~= message and head ~= message:sub(1, #head) then
+      FAILURES[#FAILURES + 1] = 'number: ' .. want .. ' as a depth: ' .. message
+    end
+  end
+
+  for _, case in ipairs({
+    { nan, 'null' }, { inf, 'null' }, { -inf, 'null' }, { 0.0, '0' }, { -0.0, '0' }, { 0, '0' },
+    { 9007199254740992.0, '9007199254740992' }, { 9007199254740994.0, '9007199254740994' },
+    { 2.0 ^ 63, '9223372036854776000' }, { 2.0 ^ 64, '18446744073709552000' },
+    { 1e21, '1e+21' }, { 1e-7, '1e-7' }, { tiny, '5e-324' },
+    { 1.7976931348623157e308, '1.7976931348623157e+308' },
+    { 1e20, '100000000000000000000' }, { 1e300, '1e+300' }, { 1e-6, '0.000001' },
+    { 0.30000000000000004, '0.30000000000000004' }, { 1.5, '1.5' }, { 100.0, '100' }, { 100, '100' },
+    { 123456789012345680000.0, '123456789012345680000' }, { 1e16, '10000000000000000' },
+    { 999999999999999900000.0, '999999999999999900000' }, { 1e22, '1e+22' }, { 1e23, '1e+23' },
+    { 1.5e-10, '1.5e-10' }, { 4.35, '4.35' }, { 0.000001234, '0.000001234' }, { 1.2345e-7, '1.2345e-7' },
+    { 3 * tiny, '1.5e-323' }, { 2.2250738585072014e-308, '2.2250738585072014e-308' },
+    { 0.1, '0.1' }, { 1.0 / 3.0, '0.3333333333333333' }, { 5e-7, '5e-7' }, { 12345.678, '12345.678' },
+    -- Lua's own whole numbers.
+    { 9007199254740993, '9007199254740992' }, { 9007199254740995, '9007199254740996' },
+    { 1152921504606846977, '1152921504606847000' }, { math.maxinteger, '9223372036854776000' },
+  }) do
+    local value, text = case[1], case[2]
+    check(value, text)
+    check(-value, ('null' == text or '0' == text) and text or '-' .. text)
+  end
+  -- The least whole number has no negative that is whole.
+  check(math.mininteger, '-9223372036854776000')
+
+  check(
+    T.list({ 1e300, -1e300, 2.0, 0.5, -0.0, nan, T.map({ b = -0.0, a = T.list({ inf, 9007199254740993 }) }) }),
+    '[1e+300,-1e+300,2,0.5,0,null,{"a":[null,9007199254740992],"b":0}]')
+end
+
 -- ---- report --------------------------------------------------------
 
 if 0 == #FAILURES then

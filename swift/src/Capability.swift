@@ -38,7 +38,8 @@ public enum Capability {
             .list(absent
                 ? [.num(0), .num(0), .num(0)]
                 : Version.versionParts(version!).map { SortKey.num(-$0) }),
-            .num(prov.at("priority").asDouble ?? 0),
+            // Read as a band is: what is no number is none given.
+            .num(Order.bandOf(prov.at("priority"))),
             .num(cand.at("pos").asDouble ?? 0),
         ]
     }

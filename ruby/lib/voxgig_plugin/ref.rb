@@ -76,10 +76,10 @@ module VoxgigPlugin
   def self.format_ref(name, tag = nil)
     tag = '' if tag.nil?
     unless check_name(name)
-      fail_with('plugin_bad_name', "invalid plugin name: #{name}", { 'name' => name })
+      fail_with('plugin_bad_name', "invalid plugin name: #{joined(name)}", { 'name' => name })
     end
     unless check_tag(tag)
-      fail_with('plugin_bad_tag', "invalid plugin tag: #{tag}",
+      fail_with('plugin_bad_tag', "invalid plugin tag: #{joined(tag)}",
                 { 'name' => name, 'tag' => tag })
     end
     tag.empty? ? name : "#{name}$#{tag}"

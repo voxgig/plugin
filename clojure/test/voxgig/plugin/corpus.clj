@@ -74,9 +74,9 @@
 
         (map? expect)
         (and (map? actual)
-             (every? (fn [k] (matches? (t/get expect k)
-                                       (if (contains? actual k) (actual k) missing)))
-                     (t/sorted-keys expect)))
+             ;; The oracle's own key walk, never the library's.
+             (every? (fn [[k e]] (matches? e (if (contains? actual k) (actual k) missing)))
+                     expect))
 
         :else (same expect actual)))))
 

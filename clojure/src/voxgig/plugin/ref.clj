@@ -66,9 +66,9 @@
   ([nm tag]
    (let [tag (or tag "")]
      (when-not (check-name nm)
-       (t/fail "plugin_bad_name" (str "invalid plugin name: " nm) {"name" nm}))
+       (t/fail "plugin_bad_name" (str "invalid plugin name: " (t/joined nm)) {"name" nm}))
      (when-not (check-tag tag)
-       (t/fail "plugin_bad_tag" (str "invalid plugin tag: " tag) {"name" nm "tag" tag}))
+       (t/fail "plugin_bad_tag" (str "invalid plugin tag: " (t/joined tag)) {"name" nm "tag" tag}))
      (if (empty? tag) nm (str nm "$" tag)))))
 
 (defn canon-ref

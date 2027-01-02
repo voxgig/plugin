@@ -186,25 +186,71 @@ def clone (v : Value) : Value := v
 
 -- --- json ------------------------------------------------------------
 
-/-- An integral float renders as an integer: the corpus's expected
-values are written `1`, not `1.0`, and a port that emits the latter
-fails every comparison for a reason that has nothing to do with the
-behaviour under test. -/
+/-- The fewest digits that read back as a finite double above zero, as a
+whole number and the power of ten that scales it. Lean prints a `Float`
+to six places and no further, so the digits are worked out here, in whole
+numbers. -/
+private def shortest (mag : Float) : Nat × Int := Id.run do
+  let bits : Nat := mag.toBits.toNat
+  let frac : Nat := bits % 2 ^ 52
+  let bexp : Nat := bits / 2 ^ 52 % 2 ^ 11
+  let mant : Nat := if bexp == 0 then frac else frac + 2 ^ 52
+  let exp : Int := (if bexp == 0 then 1 else (bexp : Int)) - 1075
+  -- Counted in 10^scale, the double is `whole` and the next one up is
+  -- `gap` on.
+  let gap : Nat := if exp < 0 then 5 ^ exp.natAbs else 2 ^ exp.natAbs
+  let scale : Int := if exp < 0 then exp else 0
+  let whole := mant * gap
+  -- A text reads back as the double from half way to each neighbour, and
+  -- from the half-way mark itself where the double's last bit is even.
+  -- The neighbour below a power of two is half as far off. Counted in
+  -- quarters.
+  let low := 4 * whole - (if frac == 0 && 1 < bexp then gap else 2 * gap)
+  let high := 4 * whole + 2 * gap
+  let reads (text : Nat) : Bool :=
+    if mant % 2 == 0 then low <= text && text <= high else low < text && text < high
+  let len := (Nat.repr whole).length
+  for prec in [1:18] do
+    if len <= prec then
+      return (whole, scale)
+    let step := 10 ^ (len - prec)
+    let quot := whole / step
+    let rest := whole % step
+    let up := step < 2 * rest || (step == 2 * rest && quot % 2 == 1)
+    let near := if up then quot + 1 else quot
+    if reads (4 * near * step) then
+      return (near, scale + (len - prec : Nat))
+    -- Below a power of two the nearest text can fall outside while the
+    -- one a step the other way reads back.
+    let other := if up then quot else quot + 1
+    if reads (4 * other * step) then
+      return (other, scale + (len - prec : Nat))
+  return (whole, scale)
+
+/-- A number as `JSON.stringify` writes it: the fewest digits that read
+back, plain from 1e-6 up to 1e21 and with an exponent outside that. NaN
+and the infinities are null. -/
 def numStr (n : Float) : String :=
-  if n.isFinite && n == n.round && n.abs < 1e18 then
-    let i : Nat := n.abs.toUInt64.toNat
-    if n < 0.0 && i != 0 then "-" ++ toString i else toString i
+  if n.isNaN || n.isInf then "null"
+  else if n == 0 then "0"
   else
-    -- Lean's `Float.toString` is fixed to six decimals, so `1.5` renders
-    -- as `1.500000` and disagrees with every other port's `json`.
-    -- Trimming the trailing zeros makes them agree for every value the
-    -- corpus holds; a value needing more than six decimals would be
-    -- lossy in Lean's own `toString` before it reached here.
-    let s := toString n
-    if s.contains '.' then
-      let t := (s.toList.reverse.dropWhile (· == '0')).reverse
-      String.mk (if t.getLast? == some '.' then t.dropLast else t)
-    else s
+    let (whole, scale) := shortest n.abs
+    let text := (Nat.repr whole).toList
+    let digits := (text.reverse.dropWhile (· == '0')).reverse
+    let count : Int := digits.length
+    let point : Int := text.length + scale
+    let zeros (many : Int) : List Char := List.replicate many.toNat '0'
+    let laid :=
+      if count <= point && point <= 21 then
+        digits ++ zeros (point - count)
+      else if 0 < point && point <= 21 then
+        digits.take point.toNat ++ '.' :: digits.drop point.toNat
+      else if -6 < point && point <= 0 then
+        '0' :: '.' :: (zeros (-point) ++ digits)
+      else
+        digits.take 1 ++ (if 1 < count then '.' :: digits.drop 1 else []) ++
+          (if point < 1 then "e-" else "e+").toList ++ (toString (point - 1).natAbs).toList
+    (if n < 0 then "-" else "") ++ String.mk laid
 
 def hex4 (c : Nat) : String :=
   let d := fun (k : Nat) =>
@@ -493,4 +539,13 @@ def vmap : Value := .map []
 def ofList (xs : List Value) : Value := .list xs
 
 end Value
+
+/-- NaN is no band: it has no place in a sort. -/
+def asBand (band : Float) : Float :=
+  if band.isNaN then 0.0 else band
+
+/-- A band or a priority: what is no number is none given. -/
+def orderBand (x : Value) : Float :=
+  if x.isNum then asBand x.asNum else 0.0
+
 end Plugin

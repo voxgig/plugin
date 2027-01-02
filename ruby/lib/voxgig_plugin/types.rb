@@ -29,6 +29,66 @@ module VoxgigPlugin
     refs path cause
   ].freeze
 
+  # A number as JSON.stringify writes it: the fewest digits that read
+  # back, plain from 1e-6 up to 1e21 and with an exponent outside that.
+  # NaN and the infinities are null, and a whole number is the double
+  # nearest it.
+  def self.numbertext(value)
+    value = value.to_f
+    return 'null' if value.nan? || value.infinite?
+    return '0' if value.zero?
+
+    # Float#to_s has those digits, laid out as 1.0e-07 and 1.0e+16.
+    mantissa, exp = value.abs.to_s.split('e')
+    whole, frac = mantissa.split('.')
+    all = whole + frac.to_s
+    digits = all.sub(/\A0+/, '')
+    point = whole.length + exp.to_i - (all.length - digits.length)
+    digits = digits.sub(/0+\z/, '')
+    count = digits.length
+    sign = value.negative? ? '-' : ''
+
+    return sign + digits + '0' * (point - count) if count <= point && point <= 21
+    return sign + digits[0, point] + '.' + digits[point..] if point.positive? && point <= 21
+    return sign + '0.' + '0' * -point + digits if point > -6 && point <= 0
+
+    head = digits[0] + (count > 1 ? '.' + digits[1..] : '')
+    sign + head + (point < 1 ? 'e-' : 'e+') + (point - 1).abs.to_s
+  end
+
+  # A value where text was wanted, as the canonical's `+` joins it into a
+  # message: a number as JavaScript's `String` writes it, which names NaN
+  # and an infinity, and any other value as ruby writes it.
+  def self.joined(value)
+    return value.to_s unless value.is_a?(Integer) || value.is_a?(Float)
+
+    text = numbertext(value)
+    return text unless 'null' == text
+
+    float = value.to_f
+    return 'NaN' if float.nan?
+
+    float.positive? ? 'Infinity' : '-Infinity'
+  end
+
+  # Compact JSON, with a number as `numbertext` writes it. Maps and lists
+  # are walked here so that each number is reached. Every other value is
+  # JSON.generate's to write, as is one that holds itself, which it
+  # refuses.
+  def self.compactjson(value, above = {}.compare_by_identity)
+    return numbertext(value) if value.is_a?(Integer) || value.is_a?(Float)
+    return JSON.generate(value) if !(value.is_a?(Hash) || value.is_a?(Array)) || above.key?(value)
+
+    above[value] = true
+    text = if value.is_a?(Hash)
+             '{' + value.map { |k, v| "#{JSON.generate(k.to_s)}:#{compactjson(v, above)}" }.join(',') + '}'
+           else
+             '[' + value.map { |v| compactjson(v, above) }.join(',') + ']'
+           end
+    above.delete(value)
+    text
+  end
+
   # `plugin/<code>: <text> [<key>=<value> ...]`
   #
   # Values render as COMPACT JSON, so a value containing a space or a
@@ -39,7 +99,7 @@ module VoxgigPlugin
     parts = DETAIL_ORDER.filter_map do |k|
       next unless details.key?(k)
 
-      "#{k}=#{JSON.generate(details[k])}"
+      "#{k}=#{compactjson(details[k])}"
     end
     tail = parts.empty? ? '' : " [#{parts.join(' ')}]"
     "plugin/#{code}: #{text}#{tail}"

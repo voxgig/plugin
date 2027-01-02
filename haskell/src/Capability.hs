@@ -16,6 +16,7 @@ module Capability
 
 import Control.Exception (catch)
 import Data.List (sortBy)
+import Order (orderBand)
 import Types
 import Value
 import Version
@@ -87,7 +88,8 @@ rankKey c = do
   where
     p' = vget c "provides"
     v = vget p' "version"
-    prio = let x = vget p' "priority" in if isNum x then asNum x else 0
+    -- Read as a band is: what is no number is none given.
+    prio = orderBand (vget p' "priority")
 
 -- | Rank the matching providers best-first: highest @version@, then
 -- LOWEST @priority@ (default 0), then declaration position @pos@

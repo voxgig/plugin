@@ -133,6 +133,59 @@
       (not= ["c" "b" "a"] (vec order))
       (conj (str "native: a ratio band orders as " (vec order))))))
 
+;; A ratio is read as the double nearest it. The oracle walks from a guess
+;; to the double no neighbour beats, judging by exact arithmetic.
+(defn- exact [^double x]
+  (let [bd (BigDecimal. x)]
+    (/ (bigint (.unscaledValue bd)) (bigint (.pow java.math.BigInteger/TEN (.scale bd))))))
+
+(defn- nearest-of [r]
+  (let [err (fn [x] (let [d (- r (exact x))] (if (neg? d) (- d) d)))
+        even (fn [^double x] (even? (Double/doubleToLongBits x)))
+        better (fn [a b] (let [ea (err a) eb (err b)]
+                           (or (< ea eb) (and (= ea eb) (even a) (not (even b))))))]
+    (loop [x (double r) n 0]
+      (let [lo (Math/nextDown (double x)) hi (Math/nextUp (double x))]
+        (cond
+          (< 64 n) Double/NaN
+          (better lo x) (recur lo (inc n))
+          (better hi x) (recur hi (inc n))
+          :else x)))))
+
+(defn- nearest-ratio []
+  (let [tied? (fn [a b]
+                (= ["a" "b"] (vec (p/resolve-order [{:ref "a" :pos 0 :order {"band" a}}
+                                                     {:ref "b" :pos 1 :order {"band" b}}]))))
+        same? (fn [r want] (and (tied? r want) (tied? want r)))
+        two (fn [n] (bigint (.pow (biginteger 2) (int n))))
+        spread (concat
+                (for [bits (range 54 1000 3)
+                      :let [n (+ (two bits) (mod (* bits 2654435761) 1099511627776))
+                            n (if (zero? (mod n 3)) (inc n) n)]
+                      r [(/ n 3) (/ (- n) 3) (/ 1 n) (/ n 7)]]
+                  r)
+                ;; Below 2^-1022 a double keeps fewer bits.
+                (for [k (range 1 200) r [(/ k (* 3 (two 1074))) (/ (inc (* 2 k)) (two 1075))]]
+                  r))
+        wrong (vec (remove #(same? % (nearest-of %)) spread))
+        edge (- (two 1025) (two 971))
+        past (/ (bigint (.pow (biginteger 10) 400)) 3)
+        edges [[(/ (dec edge) 2) Double/MAX_VALUE "the ratio a half below halfway to 2^1024"]
+               [(/ (inc edge) 2) Double/POSITIVE_INFINITY "the ratio a half above halfway to 2^1024"]
+               [past Double/POSITIVE_INFINITY "a ratio past every double"]
+               [(- past) Double/NEGATIVE_INFINITY "a ratio below every double"]
+               [(/ 1 (two 1075)) 0.0 "half the least double"]
+               [(/ 3 (two 1076)) Double/MIN_VALUE "three quarters of the least double"]
+               [(/ 3 (two 1075)) (* 2 Double/MIN_VALUE) "one and a half of the least double"]
+               [(/ 1 (bigint (.pow (biginteger 10) 400))) 0.0 "a ratio nearer zero than any double"]
+               [(/ -1 (bigint (.pow (biginteger 10) 400))) 0.0 "a negative ratio nearer zero than any double"]]]
+    (into (cond-> []
+            (seq wrong)
+            (conj (str "nearest: " (count wrong) " of " (count spread)
+                       " ratios are not read as the double nearest, the first " (first wrong))))
+          (for [[r want what] edges :when (not (same? r want))]
+            (str "nearest: " what " is not read as " want)))))
+
 ;; JSON cannot state an infinite number, so the corpus holds none.
 (defn- past-range []
   (let [value #(get-in (p/apply-env {"env" {"VOXGIG_PLUGIN_R_N" %} "refs" ["r"]})
@@ -211,6 +264,149 @@
                :when (not= want got)]
            (str "nan band: " nm ": got " got ", want " want)))))
 
+;; A number is written as `JSON.stringify` writes it. The corpus cannot
+;; state NaN, an infinity or negative zero, and the reader gives none of
+;; clojure's other numbers, so they are tried here.
+(defn- numbers-written []
+  (let [refused (fn [value]
+                  (try
+                    (p/resolve-options {"ref" "r" "shape" {"m" {"$MERGE" value}}})
+                    "no error"
+                    (catch clojure.lang.ExceptionInfo e (.getMessage e))
+                    (catch Throwable e (str "raised " (.getName (class e)) ": " (.getMessage e)))))
+        check (fn [value want]
+                (let [got (try (t/encode value)
+                               (catch Throwable e (str "raised " (.getName (class e)) ": " (.getMessage e))))
+                      message (refused value)
+                      head (str "plugin/plugin_shape_invalid: invalid $MERGE directive at m: " want " [")]
+                  (concat
+                   (when (not= want got) [(str "number: " want " is written as " got)])
+                   (when-not (str/starts-with? message head)
+                     [(str "number: " want " in a message: " message)]))))
+        tiny Double/MIN_VALUE
+        cases [[Double/NaN "null"] [Double/POSITIVE_INFINITY "null"] [Double/NEGATIVE_INFINITY "null"]
+               [0.0 "0"] [-0.0 "0"]
+               [9007199254740992.0 "9007199254740992"] [9007199254740994.0 "9007199254740994"]
+               [9223372036854775808.0 "9223372036854776000"]
+               [18446744073709551616.0 "18446744073709552000"]
+               [1e21 "1e+21"] [1e-7 "1e-7"] [tiny "5e-324"]
+               [Double/MAX_VALUE "1.7976931348623157e+308"]
+               [1e20 "100000000000000000000"] [1e300 "1e+300"] [1e-6 "0.000001"]
+               [0.30000000000000004 "0.30000000000000004"] [1.5 "1.5"] [100.0 "100"]
+               [123456789012345680000.0 "123456789012345680000"] [1e16 "10000000000000000"]
+               [999999999999999900000.0 "999999999999999900000"] [1e22 "1e+22"] [1e23 "1e+23"]
+               [1.5e-10 "1.5e-10"] [4.35 "4.35"] [0.000001234 "0.000001234"] [1.2345e-7 "1.2345e-7"]
+               [(* 3 tiny) "1.5e-323"] [2.2250738585072014e-308 "2.2250738585072014e-308"]
+               [0.1 "0.1"] [(/ 1.0 3.0) "0.3333333333333333"] [5e-7 "5e-7"] [12345.678 "12345.678"]]
+        hosts [[5 "5"] [(int 5) "5"] [(short 5) "5"] [(byte -128) "-128"]
+               [9007199254740993 "9007199254740992"] [-9007199254740993 "-9007199254740992"]
+               [9007199254740995 "9007199254740996"] [1152921504606846977 "1152921504606847000"]
+               [Long/MAX_VALUE "9223372036854776000"] [Long/MIN_VALUE "-9223372036854776000"]
+               [(float 0.5) "0.5"] [(float 0.1) "0.10000000149011612"]
+               [18446744073709551615N "18446744073709552000"]
+               [(bigint (.pow (biginteger 10) 400)) "null"]
+               [(biginteger 9007199254740993) "9007199254740992"]
+               [1e21M "1e+21"] [0.1M "0.1"] [9007199254740993M "9007199254740992"]
+               [1/3 "0.3333333333333333"] [-3/2 "-1.5"] [1/10000000 "1e-7"]]
+        signed (fn [text] (if (or (= "null" text) (= "0" text)) text (str "-" text)))]
+    (vec (concat
+          (mapcat (fn [[value text]] (concat (check value text) (check (- value) (signed text)))) cases)
+          (mapcat (fn [[value text]] (check value text)) hosts)
+          (check [1e300 -1e300 2.0 0.5 -0.0 Double/NaN {"b" -0.0 "a" [9007199254740993]}]
+                 "[1e+300,-1e+300,2,0.5,0,null,{\"a\":[9007199254740992],\"b\":0}]")))))
+
+;; A number where text is wanted is joined in as the canonical's `+` joins
+;; it, which names NaN and an infinity.
+(defn- numbers-joined []
+  (let [said (fn [run]
+               (try
+                 (run)
+                 "no error"
+                 (catch clojure.lang.ExceptionInfo e (.getMessage e))
+                 (catch Throwable e (str "raised " (.getName (class e)) ": " (.getMessage e)))))
+        cases [[1e21 "1e+21"] [1e-7 "1e-7"] [100.0 "100"] [100 "100"]
+               [0.30000000000000004 "0.30000000000000004"]
+               [123456789012345680000.0 "123456789012345680000"] [1e300 "1e+300"]
+               [Double/MIN_VALUE "5e-324"] [-2.5e-7 "-2.5e-7"] [-0.0 "0"]
+               [9007199254740993 "9007199254740992"] [1/10000000 "1e-7"]
+               [Double/NaN "NaN"] [Double/POSITIVE_INFINITY "Infinity"]
+               [Double/NEGATIVE_INFINITY "-Infinity"]
+               [(bigint (.pow (biginteger 10) 400)) "Infinity"]]]
+    (vec (for [[value text] cases
+               [head run] [["plugin/plugin_bad_range: invalid range: " #(v/parse-range value)]
+                           ["plugin/plugin_bad_range: invalid version: " #(v/parse-version value)]
+                           ["plugin/plugin_bad_name: invalid plugin name: " #(r/format-ref value "")]
+                           ["plugin/plugin_bad_tag: invalid plugin tag: " #(r/format-ref "a" value)]]
+               :let [got (said run)]
+               :when (not= (str head text) (first (str/split got #" \[")))]
+           (str "number: " head text " is " got)))))
+
+;; A priority JSON cannot state, so the corpus holds none of these.
+(defn- priorities []
+  (let [nan Double/NaN
+        inf Double/POSITIVE_INFINITY
+        -inf Double/NEGATIVE_INFINITY
+        rank (fn [& given]
+               (str/join
+                " " (map #(get % "ref")
+                         (cap/resolve-capability
+                          {"name" "s"}
+                          (vec (for [[ref pos & priority] given]
+                                 {"ref" ref "pos" pos
+                                  "provides" (cond-> {"name" "s"}
+                                               (seq priority) (assoc "priority" (first priority)))}))))))
+        ;; Every step-th priority is NaN, in a list long enough for any sort.
+        ;; The want is worked out here, NaN as 0 and then by place, and the
+        ;; mark is the same sum in every port.
+        long (fn [n step]
+               (let [nan? #(zero? (mod % step))
+                     key #(- (mod (* % 13) 40) 20)
+                     want (sort-by (juxt #(if (nan? %) 0 (key %)) identity) (range n))]
+                 [(= (apply rank (for [i (range n)] [(str "r" i) i (if (nan? i) nan (key i))]))
+                     (str/join " " (map #(str "r" %) want)))
+                  (reduce + (map-indexed #(* (inc %1) %2) want))]))
+        whole 9007199254740992
+        huge (bigint (.pow (biginteger 10) 400))
+        cases [["NaN then -1" "b a" #(rank ["a" 0 nan] ["b" 1 -1])]
+               ["NaN then 1" "a b" #(rank ["a" 0 nan] ["b" 1 1])]
+               ["1 then NaN" "b a" #(rank ["a" 0 1] ["b" 1 nan])]
+               ["-1 then NaN" "a b" #(rank ["a" 0 -1] ["b" 1 nan])]
+               ["NaN twice" "a b" #(rank ["b" 1 nan] ["a" 0 nan])]
+               ["NaN and none" "a b" #(rank ["b" 1 nan] ["a" 0])]
+               ["none and NaN" "a b" #(rank ["b" 1] ["a" 0 nan])]
+               ["1, NaN, -1" "c b a" #(rank ["a" 0 1] ["b" 1 nan] ["c" 2 -1])]
+               ["infinite then 1e308" "b a" #(rank ["a" 0 inf] ["b" 1 1e308])]
+               ["1e308 then infinite" "a b" #(rank ["a" 0 1e308] ["b" 1 inf])]
+               ["-1e308 then -infinite" "b a" #(rank ["a" 0 -1e308] ["b" 1 -inf])]
+               ["-infinite then -1e308" "a b" #(rank ["a" 0 -inf] ["b" 1 -1e308])]
+               ["infinite twice" "a b" #(rank ["b" 1 inf] ["a" 0 inf])]
+               ["-infinite twice" "a b" #(rank ["b" 1 -inf] ["a" 0 -inf])]
+               ["infinite then -infinite" "b a" #(rank ["a" 0 inf] ["b" 1 -inf])]
+               ["-infinite then infinite" "a b" #(rank ["a" 0 -inf] ["b" 1 inf])]
+               ["0 then -0" "a b" #(rank ["b" 1 -0.0] ["a" 0 0])]
+               ["-0 then 0" "a b" #(rank ["b" 1 0] ["a" 0 -0.0])]
+               ["-0 among fractions" "d b c a" #(rank ["a" 0 0.5] ["b" 1 -0.0] ["c" 2 0] ["d" 3 -0.5])]
+               ;; Clojure's own number types.
+               ["two that share a double" "a b" #(rank ["b" 1 whole] ["a" 0 (inc whole)])]
+               ["two that share a double, the other way" "a b" #(rank ["b" 1 (inc whole)] ["a" 0 whole])]
+               ["a ratio" "c b a" #(rank ["a" 0 1] ["b" 1 1/2] ["c" 2])]
+               ["a ratio below none" "b a" #(rank ["a" 0] ["b" 1 -1/3])]
+               ["a BigDecimal" "c b a" #(rank ["a" 0 1] ["b" 1 0.5M] ["c" 2 0.25M])]
+               ["a BigInt past a double, twice" "a b" #(rank ["b" 1 huge] ["a" 0 (* 10 huge)])]
+               ["a BigInt past a double, then 1e308" "b a" #(rank ["a" 0 huge] ["b" 1 1e308])]
+               ["an int, a float, a short and a byte" "d c b a"
+                #(rank ["a" 0 (int 4)] ["b" 1 (float 3)] ["c" 2 (short 2)] ["d" 3 (byte 1)])]
+               ["a BigInteger and an atomic" "b a"
+                #(rank ["a" 0 (biginteger 7)] ["b" 1 (java.util.concurrent.atomic.AtomicLong. 3)])]
+               ["96, every third NaN" [true 250013] #(long 96 3)]
+               ["40, every third NaN" [true 14902] #(long 40 3)]
+               ["128, every second NaN" [true 563670] #(long 128 2)]
+               ["200, every fifth NaN" [true 2007400] #(long 200 5)]]]
+    (vec (for [[nm want run] cases
+               :let [got (try (run) (catch Throwable e (str "raised " (.getSimpleName (class e)))))]
+               :when (not= want got)]
+           (str "priority: " nm ": got " got ", want " want)))))
+
 (defn -main [& _]
   (let [spec (corpus/corpus)
         all (subjects)
@@ -218,7 +414,8 @@
                       {:failures [] :entries 0}
                       all)
         failures (concat (:failures state) (coverage spec (:entries state)) (native)
-                         (ratio-band) (past-range) (nan-band))]
+                         (ratio-band) (nearest-ratio) (past-range) (nan-band) (priorities)
+                         (numbers-written) (numbers-joined))]
     (if (empty? failures)
       (do (println (str "clojure: " (:entries state) " corpus entries across "
                         (count all) " sections, all pass"))

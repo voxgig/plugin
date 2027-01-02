@@ -98,15 +98,13 @@ sealed trait Value {
     */
   def setting(key: String, value: Value): Value = VMap(entries + (key -> value))
 
-  /** COMPACT JSON, map keys in sorted order. A whole double renders WITHOUT its
-    * fraction, so `1.0` and `1` spell the same - the corpus writes both and a
-    * message quoting one must not depend on which.
+  /** COMPACT JSON, map keys in sorted order. A number is written as
+    * `JSON.stringify` writes it.
     */
   def json: String = this match {
     case VNull    => "null"
     case VBool(b) => if (b) "true" else "false"
-    case VNum(n) =>
-      if (n == math.floor(n) && !n.isInfinite) n.toLong.toString else n.toString
+    case VNum(n)  => Value.number(n)
     case VStr(s)  => Value.quote(s)
     case VList(l) => l.map(_.json).mkString("[", ",", "]")
     case VMap(_) =>
@@ -137,6 +135,45 @@ object Value {
   def map(pairs: (String, Value)*): Value = VMap(pairs.toMap)
 
   def list(items: Value*): Value = VList(items.toList)
+
+  /** The fewest digits that read back, plain from 1e-6 up to 1e21 and with
+    * an exponent outside that. NaN and the infinities are `null`.
+    * `Double.toString` has a layout of its own, and writes the smallest
+    * double as `4.9E-324`.
+    */
+  def number(n: Double): String = {
+    if (n.isNaN || n.isInfinite) return "null"
+    if (0.0 == n) return "0"
+
+    val mag = math.abs(n)
+    val exact = new java.math.BigDecimal(mag)
+
+    @scala.annotation.tailrec
+    def search(places: Int): java.math.BigDecimal = {
+      val near = exact.round(new java.math.MathContext(places, java.math.RoundingMode.HALF_EVEN))
+      // The doubles below a power of two lie closer than those above it, so
+      // the text one step the other way may read back where the nearest
+      // does not.
+      val other = if (near.compareTo(exact) < 0) near.add(near.ulp()) else near.subtract(near.ulp())
+      if (mag == near.doubleValue() || 17 <= places) near
+      else if (mag == other.doubleValue()) other
+      else search(places + 1)
+    }
+
+    val near = search(1).stripTrailingZeros()
+    val digits = near.unscaledValue().toString
+    val count = digits.length
+    val point = count - near.scale()
+    val sign = if (n < 0) "-" else ""
+
+    if (count <= point && point <= 21) sign + digits + "0" * (point - count)
+    else if (0 < point && point <= 21) sign + digits.take(point) + "." + digits.drop(point)
+    else if (-6 < point && point <= 0) sign + "0." + "0" * -point + digits
+    else {
+      val head = digits.take(1) + (if (1 < count) "." + digits.drop(1) else "")
+      sign + head + (if (point < 1) "e-" else "e+") + math.abs(point - 1)
+    }
+  }
 
   def quote(s: String): String = {
     val out = new StringBuilder("\"")

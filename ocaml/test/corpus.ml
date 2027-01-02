@@ -70,20 +70,24 @@ let label group i entry =
   if V.is_str id then V.as_str id else group ^ "#" ^ string_of_int i
 
 (* Deep equality over spec values: key order never matters, list order
-   always does. Written here, not taken from the library. *)
+   always does. Written here, not taken from the library: it reads the
+   constructors and the pairs for itself. *)
 let rec equal a b =
   match (a, b) with
   | V.Null, V.Null -> true
   | V.Bool x, V.Bool y -> x = y
   | V.Num x, V.Num y -> x = y
   | V.Str x, V.Str y -> x = y
-  | V.List _, V.List _ ->
-    V.len a = V.len b && List.for_all2 equal (V.items a) (V.items b)
-  | V.Map _, V.Map _ ->
-    V.len a = V.len b
+  | V.List x, V.List y ->
+    List.length !x = List.length !y && List.for_all2 equal !x !y
+  | V.Map x, V.Map y ->
+    List.length !x = List.length !y
     && List.for_all
-         (fun k -> V.has b k && equal (V.get a k) (V.get b k))
-         (V.keys a)
+         (fun (k, v) ->
+           match List.assoc_opt k !y with
+           | Some w -> equal v w
+           | None -> false)
+         !x
   | _ -> false
 
 (* A LITERAL-WITH-ANCHORS MATCHER, NOT A REGEX ENGINE.
@@ -139,30 +143,35 @@ let regexlite pattern text =
    holding null, which __UNDEF__ and __NULL__ exist to tell apart. *)
 let rec matches expect actual present =
   let literal () =
-    if V.is_list expect then
-      V.is_list actual && V.len expect = V.len actual
-      && List.for_all2 (fun e a -> matches e a true) (V.items expect)
-           (V.items actual)
-    else if V.is_map expect then
-      V.is_map actual
-      && List.for_all
-           (fun k -> matches (V.get expect k) (V.get actual k) (V.has actual k))
-           (V.sortedkeys expect)
-    else equal expect actual
+    match (expect, actual) with
+    | V.List want, V.List got ->
+      List.length !want = List.length !got
+      && List.for_all2 (fun e a -> matches e a true) !want !got
+    | V.List _, _ -> false
+    | V.Map want, V.Map got ->
+      List.for_all
+        (fun (k, e) ->
+          match List.assoc_opt k !got with
+          | Some a -> matches e a true
+          | None -> matches e V.Null false)
+        !want
+    | V.Map _, _ -> false
+    | _ -> equal expect actual
   in
-  if V.is_str expect then begin
-    let s = V.as_str expect in
-    if "__EXISTS__" = s then present && not (V.is_null actual)
+  match expect with
+  | V.Str s ->
+    let null = match actual with V.Null -> true | _ -> false in
+    if "__EXISTS__" = s then present && not null
     else if "__UNDEF__" = s then not present
-    else if "__NULL__" = s then present && V.is_null actual
+    else if "__NULL__" = s then present && null
     else if
       2 < String.length s && '/' = s.[0] && '/' = s.[String.length s - 1]
     then
-      V.is_str actual
-      && regexlite (String.sub s 1 (String.length s - 2)) (V.as_str actual)
+      match actual with
+      | V.Str text -> regexlite (String.sub s 1 (String.length s - 2)) text
+      | _ -> false
     else literal ()
-  end
-  else literal ()
+  | _ -> literal ()
 
 type subject = V.t -> V.t
 

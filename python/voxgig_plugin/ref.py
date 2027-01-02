@@ -6,7 +6,7 @@ first thing a new port implements and the first corpus section it passes.
 
 import re
 
-from .types import fail
+from .types import fail, joined
 
 # Section 4: `^[a-zA-Z@][a-zA-Z0-9.~_\-/]*$`, max 1024.
 #
@@ -78,10 +78,10 @@ def format_ref(name, tag=None):
     `stripe$`, format never produces it, so a round trip is idempotent."""
     tag = '' if None is tag else tag
     if not check_name(name):
-        fail('plugin_bad_name', 'invalid plugin name: ' + str(name),
+        fail('plugin_bad_name', 'invalid plugin name: ' + joined(name),
              {'name': name})
     if not check_tag(tag):
-        fail('plugin_bad_tag', 'invalid plugin tag: ' + str(tag),
+        fail('plugin_bad_tag', 'invalid plugin tag: ' + joined(tag),
              {'name': name, 'tag': tag})
     return name if '' == tag else name + '$' + tag
 

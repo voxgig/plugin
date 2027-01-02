@@ -149,15 +149,63 @@ same _ _ = False
 
 -- --- json -------------------------------------------------------------
 
--- | An integral double renders as an integer: the corpus's expected
--- values are written @1@, not @1.0@, and a port that emits the latter
--- fails every comparison for a reason that has nothing to do with the
--- behaviour under test.
+-- | The fewest digits that read back as a positive number, and where the
+-- point falls among them. The arithmetic is exact, so no text is
+-- formatted or read on the way.
+shortest :: Double -> (String, Int)
+shortest mag = pick [1 .. 17]
+  where
+    exact = toRational mag
+    high = decade (floor (logBase 10 mag :: Double))
+
+    -- logBase can be one out either way.
+    decade :: Int -> Int
+    decade guess
+      | 10 ^^ (guess + 1) <= exact = decade (guess + 1)
+      | 10 ^^ guess > exact = decade (guess - 1)
+      | otherwise = guess
+
+    pick (count : more) =
+      case filter (readsback scale) [near, other] of
+        mant : _ -> place mant scale
+        [] -> pick more
+      where
+        scale = high + 1 - count
+        near = round (exact / 10 ^^ scale) :: Integer
+        -- The doubles below a power of two lie closer than those above
+        -- it, so the text one step the other way may read back where
+        -- the nearest does not.
+        other = if fromInteger near * 10 ^^ scale < exact then near + 1 else near - 1
+    pick [] = place (round (exact / 10 ^^ (high - 16))) (high - 16)
+
+    readsback scale mant = fromRational (fromInteger mant * 10 ^^ scale) == mag
+
+    place :: Integer -> Int -> (String, Int)
+    place mant scale =
+      let digits = show mant
+       in (reverse (dropWhile (== '0') (reverse digits)), scale + length digits)
+
+-- | A number as JSON.stringify writes it: the fewest digits that read
+-- back, plain from 1e-6 up to 1e21 and with an exponent outside that.
+-- NaN and the infinities are null.
 numStr :: Double -> String
 numStr n
-  | not (isNaN n) && not (isInfinite n) && n == fromIntegral (round n :: Integer) =
-      show (round n :: Integer)
-  | otherwise = show n
+  | isNaN n || isInfinite n = "null"
+  | n == 0 = "0"
+  | otherwise = (if n < 0 then "-" else "") ++ laidout
+  where
+    (digits, point) = shortest (abs n)
+    count = length digits
+
+    laidout
+      | count <= point && point <= 21 = digits ++ replicate (point - count) '0'
+      | 0 < point && point <= 21 = take point digits ++ "." ++ drop point digits
+      | -6 < point && point <= 0 = "0." ++ replicate (negate point) '0' ++ digits
+      | otherwise =
+          take 1 digits
+            ++ (if 1 < count then "." ++ drop 1 digits else "")
+            ++ (if point < 1 then "e-" else "e+")
+            ++ show (abs (point - 1))
 
 escape :: String -> String
 escape s = '"' : concatMap esc s ++ "\""

@@ -15,6 +15,10 @@ declare(strict_types=1);
 
 namespace Voxgig\Plugin\Test;
 
+use Voxgig\Plugin\Bag;
+use Voxgig\Plugin\PluginError;
+use Voxgig\Plugin\Util;
+
 use function Voxgig\Plugin\apply_env;
 use function Voxgig\Plugin\canon_ref;
 use function Voxgig\Plugin\check_name;
@@ -329,6 +333,198 @@ foreach ([
     if ($want !== $got) {
         $FAILURES[] = 'nan band: ' . $name . ': got ' . $got . ', want ' . $want;
     }
+}
+
+// A priority JSON cannot state, so the corpus holds none of these.
+$rank = static function (array ...$given): string {
+    $candidates = [];
+    foreach ($given as $one) {
+        $provides = ['name' => 's'];
+        if (2 < count($one)) {
+            $provides['priority'] = $one[2];
+        }
+        $candidates[] = ['ref' => $one[0], 'pos' => $one[1], 'provides' => $provides];
+    }
+    $refs = [];
+    foreach (resolve_capability(['name' => 's'], $candidates) as $c) {
+        $refs[] = $c['ref'];
+    }
+    return implode(' ', $refs);
+};
+
+// Every step-th priority is NaN, in a list long enough for any sort. The
+// want is worked out here, NaN as 0 and then by place, and the mark is the
+// same sum in every port.
+$longrank = static function (int $count, int $step) use ($rank): string {
+    $given = [];
+    $keys = [];
+    for ($i = 0; $i < $count; $i++) {
+        $key = ($i * 13) % 40 - 20;
+        $given[] = ['r' . $i, $i, 0 === $i % $step ? NAN : $key];
+        $keys[] = [0 === $i % $step ? 0 : $key, $i];
+    }
+    usort($keys, static fn (array $a, array $b): int => [$a[0], $a[1]] <=> [$b[0], $b[1]]);
+    $refs = [];
+    $mark = 0;
+    foreach ($keys as $place => $key) {
+        $refs[] = 'r' . $key[1];
+        $mark += ($place + 1) * $key[1];
+    }
+    return ($rank(...$given) === implode(' ', $refs) ? 'true ' : 'false ') . $mark;
+};
+
+foreach ([
+    ['NaN then -1', 'b a', static fn () => $rank(['a', 0, NAN], ['b', 1, -1])],
+    ['NaN then 1', 'a b', static fn () => $rank(['a', 0, NAN], ['b', 1, 1])],
+    ['1 then NaN', 'b a', static fn () => $rank(['a', 0, 1], ['b', 1, NAN])],
+    ['-1 then NaN', 'a b', static fn () => $rank(['a', 0, -1], ['b', 1, NAN])],
+    ['NaN twice', 'a b', static fn () => $rank(['b', 1, NAN], ['a', 0, NAN])],
+    ['NaN and none', 'a b', static fn () => $rank(['b', 1, NAN], ['a', 0])],
+    ['none and NaN', 'a b', static fn () => $rank(['b', 1], ['a', 0, NAN])],
+    ['1, NaN, -1', 'c b a', static fn () => $rank(['a', 0, 1], ['b', 1, NAN], ['c', 2, -1])],
+    ['infinite then 1e308', 'b a', static fn () => $rank(['a', 0, INF], ['b', 1, 1e308])],
+    ['1e308 then infinite', 'a b', static fn () => $rank(['a', 0, 1e308], ['b', 1, INF])],
+    ['-1e308 then -infinite', 'b a', static fn () => $rank(['a', 0, -1e308], ['b', 1, -INF])],
+    ['-infinite then -1e308', 'a b', static fn () => $rank(['a', 0, -INF], ['b', 1, -1e308])],
+    ['infinite twice', 'a b', static fn () => $rank(['b', 1, INF], ['a', 0, INF])],
+    ['-infinite twice', 'a b', static fn () => $rank(['b', 1, -INF], ['a', 0, -INF])],
+    ['infinite then -infinite', 'b a', static fn () => $rank(['a', 0, INF], ['b', 1, -INF])],
+    ['-infinite then infinite', 'a b', static fn () => $rank(['a', 0, -INF], ['b', 1, INF])],
+    ['0 then -0', 'a b', static fn () => $rank(['b', 1, -0.0], ['a', 0, 0])],
+    ['-0 then 0', 'a b', static fn () => $rank(['b', 1, 0], ['a', 0, -0.0])],
+    ['-0 among fractions', 'd b c a',
+     static fn () => $rank(['a', 0, 0.5], ['b', 1, -0.0], ['c', 2, 0], ['d', 3, -0.5])],
+    // PHP's own whole numbers.
+    ['two that share a double', 'a b',
+     static fn () => $rank(['b', 1, 9007199254740992], ['a', 0, 9007199254740993])],
+    ['two that share a double, the other way', 'a b',
+     static fn () => $rank(['b', 1, 9007199254740993], ['a', 0, 9007199254740992])],
+    ['the largest whole number, then 2^63', 'a b',
+     static fn () => $rank(['b', 1, 9223372036854775808.0], ['a', 0, PHP_INT_MAX])],
+    ['the least whole number, then -2^63', 'a b',
+     static fn () => $rank(['b', 1, -9223372036854775808.0], ['a', 0, PHP_INT_MIN])],
+    ['96, every third NaN', 'true 250013', static fn () => $longrank(96, 3)],
+    ['40, every third NaN', 'true 14902', static fn () => $longrank(40, 3)],
+    ['128, every second NaN', 'true 563670', static fn () => $longrank(128, 2)],
+    ['200, every fifth NaN', 'true 2007400', static fn () => $longrank(200, 5)],
+] as [$name, $want, $run]) {
+    try {
+        $got = $run();
+    } catch (\Throwable $e) {
+        $got = 'raised ' . get_class($e) . ': ' . $e->getMessage();
+    }
+    if ($want !== $got) {
+        $FAILURES[] = 'priority: ' . $name . ': got ' . $got . ', want ' . $want;
+    }
+}
+
+// A number is written as JSON.stringify writes it. The corpus cannot state
+// NaN, an infinity or negative zero, and a whole number past 2^53 is PHP's
+// own, so they are tried here.
+$refused = static function (array $shape): string {
+    try {
+        resolve_options(['ref' => 'r', 'shape' => $shape]);
+        return 'no error';
+    } catch (PluginError $e) {
+        return $e->getMessage();
+    } catch (\Throwable $e) {
+        return 'raised ' . get_class($e) . ': ' . $e->getMessage();
+    }
+};
+
+$tiny = 5e-324;
+$written = [
+    [NAN, 'null'], [INF, 'null'], [-INF, 'null'], [0.0, '0'], [-0.0, '0'], [0, '0'],
+    [9007199254740992.0, '9007199254740992'], [9007199254740994.0, '9007199254740994'],
+    [9223372036854775808.0, '9223372036854776000'], [18446744073709551616.0, '18446744073709552000'],
+    [1e21, '1e+21'], [1e-7, '1e-7'], [$tiny, '5e-324'],
+    [PHP_FLOAT_MAX, '1.7976931348623157e+308'],
+    [1e20, '100000000000000000000'], [1e300, '1e+300'], [1e-6, '0.000001'],
+    [0.30000000000000004, '0.30000000000000004'], [1.5, '1.5'], [100.0, '100'], [100, '100'],
+    [123456789012345680000.0, '123456789012345680000'], [1e16, '10000000000000000'],
+    [999999999999999900000.0, '999999999999999900000'], [1e22, '1e+22'], [1e23, '1e+23'],
+    [1.5e-10, '1.5e-10'], [4.35, '4.35'], [0.000001234, '0.000001234'], [1.2345e-7, '1.2345e-7'],
+    [3 * $tiny, '1.5e-323'], [2.2250738585072014e-308, '2.2250738585072014e-308'],
+    [0.1, '0.1'], [1.0 / 3.0, '0.3333333333333333'], [5e-7, '5e-7'], [12345.678, '12345.678'],
+    // Whole numbers of PHP's own.
+    [9007199254740993, '9007199254740992'], [9007199254740995, '9007199254740996'],
+    [1152921504606846977, '1152921504606847000'], [PHP_INT_MAX, '9223372036854776000'],
+];
+$written[] = [PHP_INT_MIN, '-9223372036854776000'];
+foreach ($written as [$value, $text]) {
+    $signed = 'null' === $text || '0' === $text || '-' === $text[0] ? $text : '-' . $text;
+    // The least whole number has no negative that is whole.
+    $pairs = PHP_INT_MIN === $value ? [[$value, $text]] : [[$value, $text], [-$value, $signed]];
+    foreach ($pairs as [$given, $want]) {
+        $got = Util::json($given);
+        if ($want !== $got) {
+            $FAILURES[] = 'number: ' . $want . ' is written as ' . $got;
+        }
+        $detail = (new PluginError('x', 't', ['match' => $given]))->getMessage();
+        if ('plugin/x: t [match=' . $want . ']' !== $detail) {
+            $FAILURES[] = 'number: ' . $want . ' in a detail: ' . $detail;
+        }
+        $message = $refused(['m' => ['$MERGE' => $given]]);
+        if (!str_starts_with($message, 'plugin/plugin_shape_invalid: invalid $MERGE directive at m: ' . $want . ' [')) {
+            $FAILURES[] = 'number: ' . $want . ' in a message: ' . $message;
+        }
+        $message = $refused(['m' => ['$MERGE' => ['deep' => $given]]]);
+        if ('no error' !== $message
+            && !str_starts_with($message, 'plugin/plugin_shape_invalid: invalid $MERGE deep at m: ' . $want . ' [')) {
+            $FAILURES[] = 'number: ' . $want . ' as a depth: ' . $message;
+        }
+    }
+}
+
+// Numbers inside a value are written, and what is no number is written as
+// it was: a value json_encode refuses is `""`.
+$nested = static function (int $levels, $value) {
+    for ($i = 0; $i < $levels; $i++) {
+        $value = [$value];
+    }
+    return $value;
+};
+$says = static fn($value) => new class ($value) implements \JsonSerializable {
+    public function __construct(private $value)
+    {
+    }
+
+    public function jsonSerialize(): mixed
+    {
+        return $this->value;
+    }
+};
+$held = [];
+$held['again'] = &$held;
+$inside = [
+    [[1e300, -1e300, 2.0, 0.5, -0.0, NAN, ['b' => -0.0, 'a' => [INF, 9007199254740993]]],
+     '[1e+300,-1e+300,2,0.5,0,null,{"b":0,"a":[null,9007199254740992]}]'],
+    [[], '[]'], [['a' => ['b' => []]], '{"a":{"b":[]}}'],
+    [['<a&b>/', null, true, 'é'], '["<a&b>/",null,true,"\\u00e9"]'],
+    [[2 => 'x', 'k' => 'y'], '{"2":"x","k":"y"}'],
+    [new Bag(['x' => 'y']), '{"x":"y"}'], [new Bag([]), '[]'],
+    ["\xff", '""'], [['a' => "\xff"], '""'],
+    [$says(1e300), '1e+300'], [[$says(NAN), $says([2.0])], '[null,[2]]'],
+    [$nested(512, 1.5), str_repeat('[', 512) . '1.5' . str_repeat(']', 512)],
+    [$nested(513, 1.5), '""'], [$held, '""'],
+];
+foreach ($inside as [$value, $want]) {
+    $got = Util::json($value);
+    if ($want !== $got) {
+        $FAILURES[] = 'number: ' . $want . ' is written as ' . $got;
+    }
+}
+
+// Xdebug ends a script whose calls nest past a limit, so a value's depth
+// costs no calls.
+$calls = new class implements \JsonSerializable {
+    public function jsonSerialize(): mixed
+    {
+        return count(debug_backtrace());
+    }
+};
+if (Util::json($calls) !== trim(Util::json($nested(500, $calls)), '[]')) {
+    $FAILURES[] = 'number: a nested value is written in nested calls';
 }
 
 // ---- report ---------------------------------------------------------

@@ -83,71 +83,90 @@ const char *corpus_label(const char *group, size_t i, Value *entry) {
   return out;
 }
 
+/* The oracle reads the tag and the storage for itself. */
+static VKind kindof(const Value *v) { return NULL == v ? VNULL : v->kind; }
+
+static const char *textof(const Value *v) { return NULL == v->str ? "" : v->str; }
+
+static size_t entrycount(const Value *m) {
+  size_t n = 0;
+  for (const VEntry *e = m->first; NULL != e; e = e->next) n++;
+  return n;
+}
+
+static Value *entryof(const Value *m, const char *key, bool *present) {
+  for (const VEntry *e = m->first; NULL != e; e = e->next) {
+    if (0 == strcmp(e->key, key)) {
+      *present = true;
+      return e->val;
+    }
+  }
+  *present = false;
+  return NULL;
+}
+
 bool corpus_equal(Value *a, Value *b) {
-  bool anull = visnull(a), bnull = visnull(b);
-  if (anull || bnull) return anull && bnull;
-  if (a->kind != b->kind) return false;
-  switch (a->kind) {
-    case VBOOL: return vasbool(a) == vasbool(b);
-    case VNUM: return vasnum(a) == vasnum(b);
-    case VSTR: return 0 == strcmp(vasstr(a), vasstr(b));
+  VKind ka = kindof(a), kb = kindof(b);
+  if (ka != kb) return false;
+  switch (ka) {
+    case VNULL: return true;
+    case VBOOL: return a->boolean == b->boolean;
+    case VNUM: return a->num == b->num;
+    case VSTR: return 0 == strcmp(textof(a), textof(b));
     case VLIST: {
-      if (vlen(a) != vlen(b)) return false;
-      for (size_t i = 0; i < vlen(a); i++) {
-        if (!corpus_equal(vat(a, i), vat(b, i))) return false;
+      if (a->len != b->len) return false;
+      for (size_t i = 0; i < a->len; i++) {
+        if (!corpus_equal(a->items[i], b->items[i])) return false;
       }
       return true;
     }
     case VMAP: {
-      if (vlen(a) != vlen(b)) return false;
-      const char **keys;
-      size_t n = vkeys(a, &keys);
-      for (size_t i = 0; i < n; i++) {
-        if (!vhas(b, keys[i])) return false;
-        if (!corpus_equal(vget(a, keys[i]), vget(b, keys[i]))) return false;
+      if (entrycount(a) != entrycount(b)) return false;
+      for (const VEntry *e = a->first; NULL != e; e = e->next) {
+        bool present = false;
+        Value *other = entryof(b, e->key, &present);
+        if (!present || !corpus_equal(e->val, other)) return false;
       }
       return true;
     }
-    default: return true;
+    default: return false;
   }
 }
 
 bool corpus_matches(Value *expect, Value *actual, bool present) {
-  if (visstr(expect)) {
-    const char *s = vasstr(expect);
-    if (0 == strcmp(s, "__EXISTS__")) return present && !visnull(actual);
+  VKind ke = kindof(expect), ka = kindof(actual);
+  if (VSTR == ke) {
+    const char *s = textof(expect);
+    if (0 == strcmp(s, "__EXISTS__")) return present && VNULL != ka;
     if (0 == strcmp(s, "__UNDEF__")) return !present;
-    if (0 == strcmp(s, "__NULL__")) return present && visnull(actual);
+    if (0 == strcmp(s, "__NULL__")) return present && VNULL == ka;
 
     size_t n = strlen(s);
     if (2 < n && '/' == s[0] && '/' == s[n - 1]) {
-      if (!visstr(actual)) return false;
+      if (VSTR != ka) return false;
       char *pattern = arena_strndup(s + 1, n - 2);
       regex_t re;
       if (0 != regcomp(&re, pattern, REG_EXTENDED)) return false;
-      int rc = regexec(&re, vasstr(actual), 0, NULL, 0);
+      int rc = regexec(&re, textof(actual), 0, NULL, 0);
       regfree(&re);
       return 0 == rc;
     }
   }
 
-  if (vislist(expect)) {
-    if (!vislist(actual) || vlen(expect) != vlen(actual)) return false;
-    for (size_t i = 0; i < vlen(expect); i++) {
-      if (!corpus_matches(vat(expect, i), vat(actual, i), true)) return false;
+  if (VLIST == ke) {
+    if (VLIST != ka || expect->len != actual->len) return false;
+    for (size_t i = 0; i < expect->len; i++) {
+      if (!corpus_matches(expect->items[i], actual->items[i], true)) return false;
     }
     return true;
   }
 
-  if (vismap(expect)) {
-    if (!vismap(actual)) return false;
-    const char **keys;
-    size_t n = vsortedkeys(expect, &keys);
-    for (size_t i = 0; i < n; i++) {
-      bool has = vhas(actual, keys[i]);
-      if (!corpus_matches(vget(expect, keys[i]), vget(actual, keys[i]), has)) {
-        return false;
-      }
+  if (VMAP == ke) {
+    if (VMAP != ka) return false;
+    for (const VEntry *e = expect->first; NULL != e; e = e->next) {
+      bool has = false;
+      Value *got = entryof(actual, e->key, &has);
+      if (!corpus_matches(e->val, got, has)) return false;
     }
     return true;
   }

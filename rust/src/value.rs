@@ -197,9 +197,45 @@ fn write_string(s: &str, out: &mut String) {
     out.push('"');
 }
 
+/// The fewest digits that read back as `mag`, and where the point falls
+/// among them. Rust's own shortest text takes the larger of two that are
+/// equally near, where JavaScript takes the even one, and `{:.N e}` rounds
+/// to even.
+fn shortest(mag: f64) -> (String, i32) {
+    let read = |mant: u64, scale: i32| format!("{}e{}", mant, scale).parse::<f64>().unwrap_or(f64::NAN);
+    let mut mant = 0u64;
+    let mut scale = 0i32;
+
+    for prec in 0..17usize {
+        let text = format!("{:.*e}", prec, mag);
+        let (mantissa, exponent) = text.split_once('e').unwrap_or((&text, "0"));
+        mant = mantissa
+            .bytes()
+            .filter(u8::is_ascii_digit)
+            .fold(0, |sum, digit| sum * 10 + u64::from(digit - b'0'));
+        scale = exponent.parse::<i32>().unwrap_or(0) - prec as i32;
+
+        let got = read(mant, scale);
+        if got == mag {
+            break;
+        }
+        // The doubles below a power of two lie closer than those above it,
+        // so the text one step the other way may read back where the
+        // nearest does not.
+        let other = if got < mag { mant + 1 } else { mant - 1 };
+        if read(other, scale) == mag {
+            mant = other;
+            break;
+        }
+    }
+
+    let digits = mant.to_string();
+    let point = scale + digits.len() as i32;
+    (digits.trim_end_matches('0').to_string(), point)
+}
+
 /// A number as `JSON.stringify` lays it out: the fewest digits that read
-/// back, and an exponent only from 1e21 up and below 1e-6. `{}` never writes
-/// an exponent.
+/// back, and an exponent only from 1e21 up and below 1e-6.
 fn write_number(n: f64, out: &mut String) {
     if !n.is_finite() {
         out.push_str("null");
@@ -210,11 +246,8 @@ fn write_number(n: f64, out: &mut String) {
         return;
     }
 
-    let shortest = format!("{:e}", n.abs());
-    let (mantissa, exponent) = shortest.split_once('e').unwrap_or((&shortest, "0"));
-    let digits: String = mantissa.chars().filter(|c| '.' != *c).collect();
+    let (digits, point) = shortest(n.abs());
     let count = digits.len() as i32;
-    let point = exponent.parse::<i32>().unwrap_or(0) + 1;
 
     if n < 0.0 {
         out.push('-');

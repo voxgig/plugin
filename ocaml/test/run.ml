@@ -273,6 +273,168 @@ let nanbands (t : Corpus.tally) =
       ("host NaN, -1: provider", "A", nanhost third "provider");
       ("host NaN, -1: shadowed", "provider$b", nanhost third "shadowed") ]
 
+(* --- capability: a priority JSON cannot state ------------------------ *)
+
+(* (ref, pos, priority): no priority is none given. *)
+let prirank given =
+  let candidates = V.vlist () and req = V.vmap () in
+  List.iter
+    (fun (r, pos, priority) ->
+      let c = V.vmap () and provides = V.vmap () in
+      V.set provides "name" (V.vstr "s");
+      (match priority with
+       | Some n -> V.set provides "priority" (V.vnum n)
+       | None -> ());
+      V.set c "ref" (V.vstr r);
+      V.set c "pos" (V.vnum (float_of_int pos));
+      V.set c "provides" provides;
+      V.push candidates c)
+    given;
+  V.set req "name" (V.vstr "s");
+  String.concat " "
+    (List.map
+       (fun c -> V.as_str (V.get c "ref"))
+       (V.items (Capability.resolvecapability req candidates)))
+
+(* Every step-th priority is NaN, in a list long enough for any sort.
+   The want is worked out here, NaN as 0 and then by place, and the mark
+   is the same sum in every port. *)
+let prilong count step =
+  let key i = if 0 = i mod step then 0 else (i * 13) mod 40 - 20 in
+  let all = List.init count (fun i -> i) in
+  let want =
+    List.sort
+      (fun a b -> if key a <> key b then Int.compare (key a) (key b) else Int.compare a b)
+      all
+  in
+  let mark = snd (List.fold_left (fun (place, sum) pos -> (place + 1, sum + place * pos)) (1, 0) want) in
+  let given =
+    List.map
+      (fun i ->
+        (Printf.sprintf "r%d" i, i, Some (if 0 = i mod step then nan else float_of_int (key i))))
+      all
+  in
+  let refs = String.concat " " (List.map (Printf.sprintf "r%d") want) in
+  Printf.sprintf "%b %d" (String.equal (prirank given) refs) mark
+
+(* The corpus holds none of these. *)
+let priorities (t : Corpus.tally) =
+  let inf = infinity and n x = Some x in
+  List.iter
+    (fun (name, want, got) ->
+      if not (String.equal want got) then begin
+        t.Corpus.failures <- t.Corpus.failures + 1;
+        print_endline
+          (Printf.sprintf "priority: %s: got %s, want %s" name got want)
+      end)
+    [ ("NaN then -1", "b a", prirank [ ("a", 0, n nan); ("b", 1, n (-1.0)) ]);
+      ("NaN then 1", "a b", prirank [ ("a", 0, n nan); ("b", 1, n 1.0) ]);
+      ("1 then NaN", "b a", prirank [ ("a", 0, n 1.0); ("b", 1, n nan) ]);
+      ("-1 then NaN", "a b", prirank [ ("a", 0, n (-1.0)); ("b", 1, n nan) ]);
+      ("NaN twice", "a b", prirank [ ("b", 1, n nan); ("a", 0, n nan) ]);
+      ("NaN and none", "a b", prirank [ ("b", 1, n nan); ("a", 0, None) ]);
+      ("none and NaN", "a b", prirank [ ("b", 1, None); ("a", 0, n nan) ]);
+      ("1, NaN, -1", "c b a",
+       prirank [ ("a", 0, n 1.0); ("b", 1, n nan); ("c", 2, n (-1.0)) ]);
+      ("infinite then 1e308", "b a",
+       prirank [ ("a", 0, n inf); ("b", 1, n 1e308) ]);
+      ("1e308 then infinite", "a b",
+       prirank [ ("a", 0, n 1e308); ("b", 1, n inf) ]);
+      ("-1e308 then -infinite", "b a",
+       prirank [ ("a", 0, n (-1e308)); ("b", 1, n neg_infinity) ]);
+      ("-infinite then -1e308", "a b",
+       prirank [ ("a", 0, n neg_infinity); ("b", 1, n (-1e308)) ]);
+      ("infinite twice", "a b", prirank [ ("b", 1, n inf); ("a", 0, n inf) ]);
+      ("-infinite twice", "a b",
+       prirank [ ("b", 1, n neg_infinity); ("a", 0, n neg_infinity) ]);
+      ("infinite then -infinite", "b a",
+       prirank [ ("a", 0, n inf); ("b", 1, n neg_infinity) ]);
+      ("-infinite then infinite", "a b",
+       prirank [ ("a", 0, n neg_infinity); ("b", 1, n inf) ]);
+      ("0 then -0", "a b", prirank [ ("b", 1, n (-0.0)); ("a", 0, n 0.0) ]);
+      ("-0 then 0", "a b", prirank [ ("b", 1, n 0.0); ("a", 0, n (-0.0)) ]);
+      ("-0 among fractions", "d b c a",
+       prirank
+         [ ("a", 0, n 0.5); ("b", 1, n (-0.0)); ("c", 2, n 0.0); ("d", 3, n (-0.5)) ]);
+      ("96, every third NaN", "true 250013", prilong 96 3);
+      ("40, every third NaN", "true 14902", prilong 40 3);
+      ("128, every second NaN", "true 563670", prilong 128 2);
+      ("200, every fifth NaN", "true 2007400", prilong 200 5) ]
+
+(* A number is written as JSON.stringify writes it. The corpus cannot state
+   NaN, an infinity or negative zero, so they are tried here. *)
+let numbers (t : Corpus.tally) =
+  let miss why =
+    t.Corpus.failures <- t.Corpus.failures + 1;
+    print_endline ("number: " ^ why)
+  in
+  let refused shape =
+    let input = V.vmap () in
+    V.set input "ref" (V.vstr "r");
+    V.set input "shape" shape;
+    match Config.resolveoptions input with
+    | _ -> "no error"
+    | exception Types.Plugin_error e -> e.Types.message
+    | exception other -> "raised " ^ Printexc.to_string other
+  in
+  let merge directive =
+    let shape = V.vmap () and m = V.vmap () in
+    V.set m "$MERGE" directive;
+    V.set shape "m" m;
+    shape
+  in
+  let starts head text =
+    String.length head <= String.length text
+    && String.equal head (String.sub text 0 (String.length head))
+  in
+  let written given want =
+    let got = V.json given in
+    if not (String.equal want got) then miss (want ^ " is written as " ^ got);
+    let detail = Types.formaterror "x" "t" (Types.details1 "match" given) in
+    if not (String.equal ("plugin/x: t [match=" ^ want ^ "]") detail) then
+      miss (want ^ " in a detail: " ^ detail);
+    let message = refused (merge given) in
+    if not (starts ("plugin/plugin_shape_invalid: invalid $MERGE directive at m: " ^ want ^ " [") message)
+    then miss (want ^ " in a message: " ^ message)
+  in
+  let check given want =
+    written (V.vnum given) want;
+    let deep = V.vmap () in
+    V.set deep "deep" (V.vnum given);
+    let message = refused (merge deep) in
+    if (not (String.equal "no error" message))
+       && not (starts ("plugin/plugin_shape_invalid: invalid $MERGE deep at m: " ^ want ^ " [") message)
+    then miss (want ^ " as a depth: " ^ message)
+  in
+  let tiny = 5e-324 in
+  List.iter
+    (fun (value, text) ->
+      check value text;
+      check (-.value)
+        (if String.equal "null" text || String.equal "0" text then text else "-" ^ text))
+    [ (nan, "null"); (infinity, "null"); (0.0, "0"); (-0.0, "0");
+      (9007199254740992.0, "9007199254740992"); (9007199254740994.0, "9007199254740994");
+      (9223372036854775808.0, "9223372036854776000");
+      (18446744073709551616.0, "18446744073709552000");
+      (1e21, "1e+21"); (1e-7, "1e-7"); (tiny, "5e-324");
+      (max_float, "1.7976931348623157e+308");
+      (1e20, "100000000000000000000"); (1e300, "1e+300"); (1e-6, "0.000001");
+      (0.30000000000000004, "0.30000000000000004"); (1.5, "1.5"); (100.0, "100");
+      (123456789012345680000.0, "123456789012345680000"); (1e16, "10000000000000000");
+      (999999999999999900000.0, "999999999999999900000"); (1e22, "1e+22"); (1e23, "1e+23");
+      (1.5e-10, "1.5e-10"); (4.35, "4.35"); (0.000001234, "0.000001234");
+      (1.2345e-7, "1.2345e-7"); (3.0 *. tiny, "1.5e-323");
+      (min_float, "2.2250738585072014e-308"); (0.1, "0.1");
+      (1.0 /. 3.0, "0.3333333333333333"); (5e-7, "5e-7"); (12345.678, "12345.678") ];
+
+  let inside = V.vlist () and held = V.vmap () and deeper = V.vlist () in
+  List.iter (fun n -> V.push inside (V.vnum n)) [ 1e300; -1e300; 2.0; 0.5; -0.0; nan ];
+  List.iter (fun n -> V.push deeper (V.vnum n)) [ infinity; 9007199254740992.0 ];
+  V.set held "b" (V.vnum (-0.0));
+  V.set held "a" deeper;
+  V.push inside held;
+  written inside "[1e+300,-1e+300,2,0.5,0,null,{\"a\":[null,9007199254740992],\"b\":0}]"
+
 let () =
   let t = { Corpus.entries = 0; failures = 0 } in
 
@@ -289,6 +451,8 @@ let () =
 
   coverage t;
   nanbands t;
+  priorities t;
+  numbers t;
 
   if 0 = t.Corpus.entries then begin
     print_endline "ocaml: no corpus entries ran";

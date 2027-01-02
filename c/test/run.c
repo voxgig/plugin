@@ -550,6 +550,255 @@ static void nanbands(Tally *t) {
   }
 }
 
+/* --- capability: a priority JSON cannot state ------------------------ */
+
+/* The corpus holds none of these. */
+typedef struct PriGiven { const char *ref; int pos; double priority; bool bare; } PriGiven;
+
+typedef struct PriCase {
+  const char *name;
+  const char *want;
+  PriGiven given[4];
+} PriCase;
+
+#define PRI_END { NULL, 0, 0, false }
+
+static const PriCase PRICASES[] = {
+  { "NaN then -1", "b a", { { "a", 0, NAN, false }, { "b", 1, -1, false }, PRI_END, PRI_END } },
+  { "NaN then 1", "a b", { { "a", 0, NAN, false }, { "b", 1, 1, false }, PRI_END, PRI_END } },
+  { "1 then NaN", "b a", { { "a", 0, 1, false }, { "b", 1, NAN, false }, PRI_END, PRI_END } },
+  { "-1 then NaN", "a b", { { "a", 0, -1, false }, { "b", 1, NAN, false }, PRI_END, PRI_END } },
+  { "NaN twice", "a b", { { "b", 1, NAN, false }, { "a", 0, NAN, false }, PRI_END, PRI_END } },
+  { "NaN and none", "a b", { { "b", 1, NAN, false }, { "a", 0, 0, true }, PRI_END, PRI_END } },
+  { "none and NaN", "a b", { { "b", 1, 0, true }, { "a", 0, NAN, false }, PRI_END, PRI_END } },
+  { "1, NaN, -1", "c b a",
+    { { "a", 0, 1, false }, { "b", 1, NAN, false }, { "c", 2, -1, false }, PRI_END } },
+  { "infinite then 1e308", "b a",
+    { { "a", 0, INFINITY, false }, { "b", 1, 1e308, false }, PRI_END, PRI_END } },
+  { "1e308 then infinite", "a b",
+    { { "a", 0, 1e308, false }, { "b", 1, INFINITY, false }, PRI_END, PRI_END } },
+  { "-1e308 then -infinite", "b a",
+    { { "a", 0, -1e308, false }, { "b", 1, -INFINITY, false }, PRI_END, PRI_END } },
+  { "-infinite then -1e308", "a b",
+    { { "a", 0, -INFINITY, false }, { "b", 1, -1e308, false }, PRI_END, PRI_END } },
+  { "infinite twice", "a b",
+    { { "b", 1, INFINITY, false }, { "a", 0, INFINITY, false }, PRI_END, PRI_END } },
+  { "-infinite twice", "a b",
+    { { "b", 1, -INFINITY, false }, { "a", 0, -INFINITY, false }, PRI_END, PRI_END } },
+  { "infinite then -infinite", "b a",
+    { { "a", 0, INFINITY, false }, { "b", 1, -INFINITY, false }, PRI_END, PRI_END } },
+  { "-infinite then infinite", "a b",
+    { { "a", 0, -INFINITY, false }, { "b", 1, INFINITY, false }, PRI_END, PRI_END } },
+  { "0 then -0", "a b", { { "b", 1, -0.0, false }, { "a", 0, 0, false }, PRI_END, PRI_END } },
+  { "-0 then 0", "a b", { { "b", 1, 0, false }, { "a", 0, -0.0, false }, PRI_END, PRI_END } },
+  { "-0 among fractions", "d b c a",
+    { { "a", 0, 0.5, false }, { "b", 1, -0.0, false }, { "c", 2, 0, false },
+      { "d", 3, -0.5, false } } },
+};
+
+static Value *prirank(const PriGiven *given, size_t n) {
+  Value *candidates = vlist(), *req = vmap();
+  for (size_t i = 0; i < n && NULL != given[i].ref; i++) {
+    Value *c = vmap(), *provides = vmap();
+    vset(provides, "name", vstr("s"));
+    if (!given[i].bare) vset(provides, "priority", vnum(given[i].priority));
+    vset(c, "ref", vstr(given[i].ref));
+    vset(c, "pos", vnum((double)given[i].pos));
+    vset(c, "provides", provides);
+    vpush(candidates, c);
+  }
+  vset(req, "name", vstr("s"));
+  return resolvecapability(req, candidates);
+}
+
+static const char *prijoined(Value *ranked) {
+  static char out[64];
+  out[0] = 0;
+  for (size_t i = 0; i < vlen(ranked) && i < 8; i++) {
+    const char *ref = vasstr(vget(vat(ranked, i), "ref"));
+    if (0 < i) strcat(out, " ");
+    strncat(out, NULL == ref ? "?" : ref, 4);
+  }
+  return out;
+}
+
+typedef struct PriLong { int count; int step; long mark; } PriLong;
+
+static const PriLong PRILONGS[] = {
+  { 96, 3, 250013 }, { 40, 3, 14902 }, { 128, 2, 563670 }, { 200, 5, 2007400 },
+};
+
+static int prikey(int i, int step) {
+  return 0 == i % step ? 0 : (i * 13) % 40 - 20;
+}
+
+/* Every step-th priority is NaN, in a list long enough for any sort. The
+ * want is worked out here, NaN as 0 and then by place, and the mark is
+ * the same sum in every port. */
+static void prilong(Tally *t, const PriLong *c) {
+  enum { MOST = 200 };
+  static char names[MOST][8];
+  static PriGiven given[MOST];
+  int want[MOST];
+  int n = c->count < MOST ? c->count : MOST;
+
+  for (int i = 0; i < n; i++) {
+    snprintf(names[i], sizeof(names[i]), "r%d", i);
+    given[i].ref = names[i];
+    given[i].pos = i;
+    given[i].priority = 0 == i % c->step ? NAN : (double)prikey(i, c->step);
+    given[i].bare = false;
+    want[i] = i;
+  }
+  for (int i = 1; i < n; i++) {
+    int one = want[i], at = i;
+    while (0 < at && prikey(want[at - 1], c->step) > prikey(one, c->step)) {
+      want[at] = want[at - 1];
+      at--;
+    }
+    want[at] = one;
+  }
+
+  Value *ranked = prirank(given, (size_t)n);
+  bool same = (size_t)n == vlen(ranked);
+  long mark = 0;
+  for (int place = 0; place < n; place++) {
+    const char *ref = same ? vasstr(vget(vat(ranked, (size_t)place), "ref")) : NULL;
+    if (NULL == ref || 0 != strcmp(names[want[place]], ref)) same = false;
+    mark += (long)(place + 1) * want[place];
+  }
+  if (same && c->mark == mark) return;
+  t->failures++;
+  printf("priority: %d, every %d NaN: got %s %ld, want true %ld\n",
+         c->count, c->step, same ? "true" : "false", mark, c->mark);
+}
+
+static void priorities(Tally *t) {
+  for (size_t i = 0; i < sizeof(PRICASES) / sizeof(PRICASES[0]); i++) {
+    const PriCase *c = &PRICASES[i];
+    const char *got = prijoined(prirank(c->given, 4));
+    if (0 == strcmp(c->want, got)) continue;
+    t->failures++;
+    printf("priority: %s: got %s, want %s\n", c->name, got, c->want);
+  }
+  for (size_t i = 0; i < sizeof(PRILONGS) / sizeof(PRILONGS[0]); i++) {
+    prilong(t, &PRILONGS[i]);
+  }
+}
+
+/* --- a number in a message ------------------------------------------ */
+
+/* The corpus cannot state NaN, an infinity or negative zero. Each of
+ * these is tried with its sign turned too. */
+static const Number SHOWN[] = {
+  { NAN, "null" },
+  { INFINITY, "null" },
+  { 0, "0" },
+  { 9007199254740992.0, "9007199254740992" },
+  { 9007199254740994.0, "9007199254740994" },
+  { 9223372036854775808.0, "9223372036854776000" },
+  { 18446744073709551616.0, "18446744073709552000" },
+  { 1e21, "1e+21" },
+  { 1e-7, "1e-7" },
+  { 5e-324, "5e-324" },
+  { 1.7976931348623157e308, "1.7976931348623157e+308" },
+  { 1e20, "100000000000000000000" },
+  { 1e300, "1e+300" },
+  { 1e-6, "0.000001" },
+  { 0.30000000000000004, "0.30000000000000004" },
+  { 1.5, "1.5" },
+  { 100, "100" },
+  { 123456789012345680000.0, "123456789012345680000" },
+  { 1e16, "10000000000000000" },
+  { 999999999999999900000.0, "999999999999999900000" },
+  { 1e22, "1e+22" },
+  { 1e23, "1e+23" },
+  { 1.5e-10, "1.5e-10" },
+  { 4.35, "4.35" },
+  { 0.000001234, "0.000001234" },
+  { 1.2345e-7, "1.2345e-7" },
+  { 1.5e-323, "1.5e-323" },
+  { 2.2250738585072014e-308, "2.2250738585072014e-308" },
+  { 0.1, "0.1" },
+  { 1.0 / 3.0, "0.3333333333333333" },
+  { 5e-7, "5e-7" },
+  { 12345.678, "12345.678" },
+};
+
+/* The message resolveoptions refuses a $MERGE directive with. */
+static const char *unmerged(Value *directive) {
+  Value *merge = vmap(), *shape = vmap(), *input = vmap();
+  CatchFrame frame;
+  vset(merge, "$MERGE", directive);
+  vset(shape, "m", merge);
+  vset(input, "ref", vstr("r"));
+  vset(input, "shape", shape);
+  if (0 == PLUGIN_TRY(&frame)) {
+    resolveoptions(input);
+    PLUGIN_END(&frame);
+    return "no error";
+  }
+  return plugin_caught()->message;
+}
+
+static void shown(Tally *t, Value *given, const char *want) {
+  char head[256];
+  const char *got = vjson(given);
+  if (0 != strcmp(want, got)) {
+    t->failures++;
+    printf("number: %s is written as %s\n", want, got);
+  }
+  snprintf(head, sizeof(head), "plugin/x: t [match=%s]", want);
+  got = format_error("x", "t", details1("match", given));
+  if (0 != strcmp(head, got)) {
+    t->failures++;
+    printf("number: %s in a detail: %s\n", want, got);
+  }
+  snprintf(head, sizeof(head), "plugin/plugin_shape_invalid: invalid $MERGE directive at m: %s [",
+           want);
+  got = unmerged(given);
+  if (0 != strncmp(head, got, strlen(head))) {
+    t->failures++;
+    printf("number: %s in a message: %s\n", want, got);
+  }
+}
+
+static void shownnumber(Tally *t, double given, const char *want) {
+  char head[256];
+  Value *deep = vmap();
+  const char *got;
+  shown(t, vnum(given), want);
+  vset(deep, "deep", vnum(given));
+  snprintf(head, sizeof(head), "plugin/plugin_shape_invalid: invalid $MERGE deep at m: %s [", want);
+  got = unmerged(deep);
+  if (0 != strcmp("no error", got) && 0 != strncmp(head, got, strlen(head))) {
+    t->failures++;
+    printf("number: %s as a depth: %s\n", want, got);
+  }
+}
+
+static void shownnumbers(Tally *t) {
+  char signedtext[64];
+  Value *inside = vlist(), *held = vmap(), *deeper = vlist();
+  const double parts[] = { 1e300, -1e300, 2, 0.5, -0.0, NAN };
+
+  for (size_t i = 0; i < sizeof(SHOWN) / sizeof(SHOWN[0]); i++) {
+    const char *text = SHOWN[i].text;
+    bool bare = 0 == strcmp("null", text) || 0 == strcmp("0", text);
+    snprintf(signedtext, sizeof(signedtext), "%s%s", bare ? "" : "-", text);
+    shownnumber(t, SHOWN[i].num, text);
+    shownnumber(t, -SHOWN[i].num, signedtext);
+  }
+
+  for (size_t i = 0; i < sizeof(parts) / sizeof(parts[0]); i++) vpush(inside, vnum(parts[i]));
+  vpush(deeper, vnum(INFINITY));
+  vpush(deeper, vnum(9007199254740992.0));
+  vset(held, "b", vnum(-0.0));
+  vset(held, "a", deeper);
+  vpush(inside, held);
+  shown(t, inside, "[1e+300,-1e+300,2,0.5,0,null,{\"a\":[null,9007199254740992],\"b\":0}]");
+}
+
 int main(void) {
   Tally t = { 0, 0 };
 
@@ -573,6 +822,8 @@ int main(void) {
   coverage(&t);
   numbers(&t);
   nanbands(&t);
+  priorities(&t);
+  shownnumbers(&t);
 
   if (0 == t.entries) {
     printf("c: no corpus entries ran\n");

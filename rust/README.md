@@ -26,7 +26,9 @@ in a string, and `json()` writes a number that is not finite as `null`.
 an exponent, so 1e21 would be 22 digits where the canonical writes `1e+21`,
 and an error's message carries a value as `json()` writes it. The writer
 takes the fewest digits that read back and adds an exponent from 1e21 up
-and below 1e-6.
+and below 1e-6. It finds the digits itself: where two texts of that length
+are equally near, `{:e}` takes the larger and the canonical the one that
+ends in an even digit.
 
 ## Layout
 
@@ -35,7 +37,7 @@ and below 1e-6.
 | `src/value.rs` | the JSON value, and the only parser this port has |
 | `src/*.rs` | the library, one module per §-area |
 | `tests/support/` | the corpus runner and the driver (DOCS.md §4) |
-| `tests/corpus.rs` | the suite: one `#[test]`, 639 entries |
+| `tests/corpus.rs` | the suite: one `#[test]`, 684 entries |
 
 ## Using it
 

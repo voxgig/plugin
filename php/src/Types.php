@@ -332,14 +332,141 @@ class Util
     }
 
     /**
-     * Compact JSON for an error detail. An empty PHP array renders as `[]`
-     * either way; nothing in §12's detail fields distinguishes the two.
+     * Compact JSON for an error detail, with a number as `number` writes
+     * it. An empty PHP array renders as `[]` either way; nothing in §12's
+     * detail fields distinguishes the two.
      *
      * @param mixed $value
      */
     public static function json($value): string
     {
-        $out = json_encode($value, JSON_UNESCAPED_SLASHES);
-        return false === $out ? '""' : $out;
+        try {
+            return self::encode($value);
+        } catch (\JsonException $e) {
+            return '""';
+        }
+    }
+
+    /**
+     * Arrays are walked here so that each number is reached, on a stack of
+     * this function's own: Xdebug ends a script whose calls nest as deep as
+     * a value may. Every other value is json_encode's to write, and what it
+     * refuses is refused: a value nested past its depth is one.
+     *
+     * @param mixed $value
+     */
+    private static function encode($value): string
+    {
+        $flags = JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR;
+        $text = '';
+        // Each is the text before a value, the value and its depth, or text alone.
+        $todo = [['', $value, 0]];
+
+        while (null !== ($next = array_pop($todo))) {
+            $text .= $next[0];
+            if (1 === count($next)) {
+                continue;
+            }
+
+            [, $value, $depth] = $next;
+            if ($value instanceof \JsonSerializable) {
+                $value = $value->jsonSerialize();
+            }
+            if (is_int($value) || is_float($value)) {
+                $text .= self::number((float) $value);
+                continue;
+            }
+            if (!is_array($value)) {
+                $text .= json_encode($value, $flags);
+                continue;
+            }
+            if (512 <= $depth) {
+                throw new \JsonException('nested too deep');
+            }
+
+            $list = array_is_list($value);
+            $text .= $list ? '[' : '{';
+            $inside = [];
+            $comma = '';
+            foreach ($value as $k => $v) {
+                $key = $list ? '' : json_encode((string) $k, $flags) . ':';
+                $inside[] = [$comma . $key, $v, $depth + 1];
+                $comma = ',';
+            }
+            $inside[] = [$list ? ']' : '}'];
+            array_push($todo, ...array_reverse($inside));
+        }
+
+        return $text;
+    }
+
+    /**
+     * A number as JSON.stringify writes it: the fewest digits that read
+     * back, plain from 1e-6 up to 1e21 and with an exponent outside that.
+     * NaN and the infinities are null. The point is '.' whatever the
+     * locale, and the digits stay text: seventeen of them overflow a
+     * 32-bit int.
+     */
+    public static function number(float $value): string
+    {
+        if (is_nan($value) || is_infinite($value)) {
+            return 'null';
+        }
+        if (0.0 === $value) {
+            return '0';
+        }
+
+        $mag = abs($value);
+        $digits = '';
+        $scale = 0;
+        for ($prec = 0; 17 > $prec; $prec++) {
+            [$head, $exp] = explode('e', sprintf('%.' . $prec . 'e', $mag));
+            $digits = preg_replace('/\D/', '', $head);
+            $scale = (int) $exp - $prec;
+
+            // No decimal point in the text, so the locale has no say in it.
+            $read = (float) ($digits . 'e' . $scale);
+            if ($read === $mag) {
+                break;
+            }
+            // The doubles below a power of two lie closer than those above
+            // it, so the text one step the other way may read back where
+            // the nearest does not.
+            $near = self::step($digits, $read < $mag ? 1 : -1);
+            if ((float) ($near . 'e' . $scale) === $mag) {
+                $digits = $near;
+                break;
+            }
+        }
+
+        $point = $scale + strlen($digits);
+        $digits = rtrim($digits, '0');
+        $count = strlen($digits);
+
+        if ($count <= $point && 21 >= $point) {
+            $out = $digits . str_repeat('0', $point - $count);
+        } elseif (0 < $point && 21 >= $point) {
+            $out = substr($digits, 0, $point) . '.' . substr($digits, $point);
+        } elseif (-6 < $point && 0 >= $point) {
+            $out = '0.' . str_repeat('0', -$point) . $digits;
+        } else {
+            $out = $digits[0] . (1 < $count ? '.' . substr($digits, 1) : '')
+                . (1 > $point ? 'e-' : 'e+') . abs($point - 1);
+        }
+        return (0 > $value ? '-' : '') . $out;
+    }
+
+    /** A string of digits, one more or one less. */
+    private static function step(string $digits, int $by): string
+    {
+        for ($at = strlen($digits) - 1; 0 <= $at; $at--) {
+            $digit = (int) $digits[$at] + $by;
+            if (0 <= $digit && 9 >= $digit) {
+                $digits[$at] = (string) $digit;
+                return ltrim($digits, '0');
+            }
+            $digits[$at] = 0 > $digit ? '9' : '0';
+        }
+        return '1' . $digits;
     }
 }

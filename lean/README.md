@@ -120,8 +120,9 @@ binary.
   optional anchors that **errors** on any metacharacter it cannot
   evaluate, rather than reporting a mismatch it never checked.
 - **A `Float.toString` that agrees with the other ports.** It prints six
-  decimals, so `1.5` renders as `1.500000`; `Value.numStr` trims the
-  trailing zeros.
+  decimals and no more, so `1.5` renders as `1.500000` and `1e-7` as
+  `0.000000`. `Value.numStr` works the digits out from the double's bits,
+  in whole numbers, and lays them out as `JSON.stringify` does.
 
 `at`, `prefix`, `from` and `instance` are keywords, so the names that
 would use them are spelled `idx`, `pfx`, `froms` and `instMap`.

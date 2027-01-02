@@ -109,15 +109,13 @@ public extension Value {
 
 public extension Value {
 
-    /// COMPACT JSON, map keys in sorted order. A whole double renders WITHOUT
-    /// its fraction, so `1.0` and `1` spell the same - the corpus writes both
-    /// and a message quoting one must not depend on which.
+    /// COMPACT JSON, map keys in sorted order. A number is written as
+    /// `JSON.stringify` writes it.
     var json: String {
         switch self {
         case .null: return "null"
         case .bool(let b): return b ? "true" : "false"
-        case .num(let n):
-            return (n == n.rounded(.down) && n.isFinite) ? String(Int(n)) : String(n)
+        case .num(let n): return Value.number(n)
         case .str(let s): return Value.quote(s)
         case .list(let l): return "[" + l.map { $0.json }.joined(separator: ",") + "]"
         case .map:
@@ -125,6 +123,39 @@ public extension Value {
             return "{" + body.joined(separator: ",") + "}"
         case .opaque: return "\"(opaque)\""
         }
+    }
+
+    /// The fewest digits that read back, plain from 1e-6 up to 1e21 and
+    /// with an exponent outside that. NaN and the infinities are `null`.
+    private static func number(_ n: Double) -> String {
+        if n.isNaN || n.isInfinite { return "null" }
+        if n == 0 { return "0" }
+
+        // Swift's own text has those digits, laid out its own way.
+        let parts = "\(n.magnitude)".split(separator: "e")
+        let mantissa = parts[0].split(separator: ".", omittingEmptySubsequences: false)
+        let whole = String(mantissa[0])
+        let all = whole + (1 < mantissa.count ? String(mantissa[1]) : "")
+        var digits = String(all.drop(while: { "0" == $0 }))
+        let exp = 1 < parts.count ? Int(parts[1]) ?? 0 : 0
+        let point = whole.count + exp - (all.count - digits.count)
+        while digits.hasSuffix("0") {
+            digits.removeLast()
+        }
+        let count = digits.count
+        let sign = n < 0 ? "-" : ""
+
+        if count <= point && point <= 21 {
+            return sign + digits + String(repeating: "0", count: point - count)
+        }
+        if 0 < point && point <= 21 {
+            return sign + String(digits.prefix(point)) + "." + String(digits.dropFirst(point))
+        }
+        if -6 < point && point <= 0 {
+            return sign + "0." + String(repeating: "0", count: -point) + digits
+        }
+        let head = String(digits.prefix(1)) + (1 < count ? "." + String(digits.dropFirst(1)) : "")
+        return sign + head + (point < 1 ? "e-" : "e+") + String(Swift.abs(point - 1))
     }
 
     static func quote(_ s: String) -> String {

@@ -1,5 +1,6 @@
 package voxgig.plugin;
 
+import static voxgig.plugin.Types.bandof;
 import static voxgig.plugin.Types.get;
 import static voxgig.plugin.Types.has;
 import static voxgig.plugin.Types.keys;
@@ -79,8 +80,9 @@ public final class Capability {
       }
     }
 
-    double qa = null == num(get(pa, "priority")) ? 0 : num(get(pa, "priority"));
-    double qb = null == num(get(pb, "priority")) ? 0 : num(get(pb, "priority"));
+    // Read as a band is: what is no number is none given.
+    double qa = bandof(get(pa, "priority"));
+    double qb = bandof(get(pb, "priority"));
     if (qa != qb) {
       return qa < qb ? -1 : 1;
     }

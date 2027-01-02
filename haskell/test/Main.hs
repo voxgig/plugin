@@ -8,6 +8,7 @@ module Main (main) where
 
 import Capability (resolveCapability)
 import Config (normalizeConfig, resolveOptions)
+import Control.Exception (SomeException, fromException, try)
 import Corpus
 import Data.Char (toUpper)
 import Data.IORef
@@ -20,6 +21,7 @@ import Point (Bound (..), pointProvider)
 import Ref
 import Resolve (resolveCandidates, resolveFrom)
 import System.Exit (ExitCode (..), exitWith)
+import Types (PluginError (..), formatError)
 import Value
 import Version (parseRange, satisfies)
 
@@ -248,6 +250,153 @@ nanBands tally = mapM_ ask cases
           putStrLn ("nan band: " ++ name ++ ": got " ++ got ++ ", want " ++ want)
         else return ()
 
+-- --- capability: a priority JSON cannot state -----------------------
+
+-- | @(ref, pos, priority)@, with 'Nothing' for a provider that states
+-- none.
+priRank :: [(String, Int, Maybe Double)] -> IO String
+priRank given = do
+  ranked <- resolveCapability (VMap [("name", VStr "s")]) (VList (map candidate given))
+  return (unwords [asStr (vget c "ref") | c <- vitems ranked])
+  where
+    candidate (r, pos, priority) =
+      VMap
+        [ ("ref", VStr r)
+        , ("pos", VNum (fromIntegral pos))
+        , ("provides", VMap (("name", VStr "s") : maybe [] (\x -> [("priority", VNum x)]) priority)) ]
+
+-- | Every step-th priority is NaN, in a list long enough for any sort.
+-- The want is worked out here, NaN as 0 and then by place, and the mark
+-- is the same sum in every port.
+priLong :: Int -> Int -> IO String
+priLong count step = do
+  got <- priRank [(ref i, i, Just (given i)) | i <- [0 .. count - 1]]
+  return ((if got == unwords (map ref want) then "true " else "false ") ++ show mark)
+  where
+    key :: Int -> Int
+    key i = if i `mod` step == 0 then 0 else (i * 13) `mod` 40 - 20
+    given :: Int -> Double
+    given i = if i `mod` step == 0 then 0 / 0 else fromIntegral (key i)
+    ref :: Int -> String
+    ref i = "r" ++ show i
+    want :: [Int]
+    want = map snd (sort [(key i, i) | i <- [0 .. count - 1]])
+    mark :: Int
+    mark = sum (zipWith (*) [1 ..] want)
+
+-- | The corpus holds none of these.
+priorities :: IORef Tally -> IO ()
+priorities tally = mapM_ ask cases
+  where
+    nan = 0 / 0 :: Double
+    inf = 1 / 0 :: Double
+    n :: Double -> Maybe Double
+    n = Just
+    cases =
+      [ ("NaN then -1", "b a", priRank [("a", 0, n nan), ("b", 1, n (-1))])
+      , ("NaN then 1", "a b", priRank [("a", 0, n nan), ("b", 1, n 1)])
+      , ("1 then NaN", "b a", priRank [("a", 0, n 1), ("b", 1, n nan)])
+      , ("-1 then NaN", "a b", priRank [("a", 0, n (-1)), ("b", 1, n nan)])
+      , ("NaN twice", "a b", priRank [("b", 1, n nan), ("a", 0, n nan)])
+      , ("NaN and none", "a b", priRank [("b", 1, n nan), ("a", 0, Nothing)])
+      , ("none and NaN", "a b", priRank [("b", 1, Nothing), ("a", 0, n nan)])
+      , ("1, NaN, -1", "c b a", priRank [("a", 0, n 1), ("b", 1, n nan), ("c", 2, n (-1))])
+      , ("infinite then 1e308", "b a", priRank [("a", 0, n inf), ("b", 1, n 1e308)])
+      , ("1e308 then infinite", "a b", priRank [("a", 0, n 1e308), ("b", 1, n inf)])
+      , ("-1e308 then -infinite", "b a", priRank [("a", 0, n (-1e308)), ("b", 1, n (-inf))])
+      , ("-infinite then -1e308", "a b", priRank [("a", 0, n (-inf)), ("b", 1, n (-1e308))])
+      , ("infinite twice", "a b", priRank [("b", 1, n inf), ("a", 0, n inf)])
+      , ("-infinite twice", "a b", priRank [("b", 1, n (-inf)), ("a", 0, n (-inf))])
+      , ("infinite then -infinite", "b a", priRank [("a", 0, n inf), ("b", 1, n (-inf))])
+      , ("-infinite then infinite", "a b", priRank [("a", 0, n (-inf)), ("b", 1, n inf)])
+      , ("0 then -0", "a b", priRank [("b", 1, n (-0.0)), ("a", 0, n 0)])
+      , ("-0 then 0", "a b", priRank [("b", 1, n 0), ("a", 0, n (-0.0))])
+      , ( "-0 among fractions", "d b c a"
+        , priRank [("a", 0, n 0.5), ("b", 1, n (-0.0)), ("c", 2, n 0), ("d", 3, n (-0.5))] )
+      , ("96, every third NaN", "true 250013", priLong 96 3)
+      , ("40, every third NaN", "true 14902", priLong 40 3)
+      , ("128, every second NaN", "true 563670", priLong 128 2)
+      , ("200, every fifth NaN", "true 2007400", priLong 200 5) ]
+    ask :: (String, String, IO String) -> IO ()
+    ask (name, want, run) = do
+      got <- run
+      if got /= want
+        then do
+          modifyIORef' tally (\t -> t {tFailures = tFailures t + 1})
+          putStrLn ("priority: " ++ name ++ ": got " ++ got ++ ", want " ++ want)
+        else return ()
+
+-- | A number is written as JSON.stringify writes it. The corpus cannot
+-- state NaN, an infinity or negative zero, so they are tried here.
+numbers :: IORef Tally -> IO ()
+numbers tally = do
+  mapM_ both cases
+  written inside "[1e+300,-1e+300,2,0.5,0,null,{\"a\":[null,9007199254740992],\"b\":0}]"
+  where
+    nan = 0 / 0 :: Double
+    inf = 1 / 0 :: Double
+    tiny = 5e-324 :: Double
+    cases :: [(Double, String)]
+    cases =
+      [ (nan, "null"), (inf, "null"), (0, "0"), (-0.0, "0")
+      , (9007199254740992, "9007199254740992"), (9007199254740994, "9007199254740994")
+      , (9223372036854775808, "9223372036854776000")
+      , (18446744073709551616, "18446744073709552000")
+      , (1e21, "1e+21"), (1e-7, "1e-7"), (tiny, "5e-324")
+      , (1.7976931348623157e308, "1.7976931348623157e+308")
+      , (1e20, "100000000000000000000"), (1e300, "1e+300"), (1e-6, "0.000001")
+      , (0.30000000000000004, "0.30000000000000004"), (1.5, "1.5"), (100, "100")
+      , (123456789012345680000, "123456789012345680000"), (1e16, "10000000000000000")
+      , (999999999999999900000, "999999999999999900000"), (1e22, "1e+22"), (1e23, "1e+23")
+      , (1.5e-10, "1.5e-10"), (4.35, "4.35"), (0.000001234, "0.000001234")
+      , (1.2345e-7, "1.2345e-7"), (3 * tiny, "1.5e-323")
+      , (2.2250738585072014e-308, "2.2250738585072014e-308"), (0.1, "0.1")
+      , (1 / 3, "0.3333333333333333"), (5e-7, "5e-7"), (12345.678, "12345.678") ]
+    inside =
+      VList
+        [ VNum 1e300, VNum (-1e300), VNum 2, VNum 0.5, VNum (-0.0), VNum nan
+        , VMap [("b", VNum (-0.0)), ("a", VList [VNum inf, VNum 9007199254740992])] ]
+
+    both :: (Double, String) -> IO ()
+    both (value, text) = do
+      check value text
+      check (negate value) (if text == "null" || text == "0" then text else '-' : text)
+
+    check :: Double -> String -> IO ()
+    check given want = do
+      written (VNum given) want
+      message <- refused (VMap [("m", VMap [("$MERGE", VMap [("deep", VNum given)])])])
+      if message /= "no error" && not (("plugin/plugin_shape_invalid: invalid $MERGE deep at m: " ++ want ++ " [") `isPrefixOf` message)
+        then miss (want ++ " as a depth: " ++ message)
+        else return ()
+
+    written :: Value -> String -> IO ()
+    written given want = do
+      let got = renderJson given
+      if got /= want then miss (want ++ " is written as " ++ got) else return ()
+      let detail = formatError "x" "t" (VMap [("match", given)])
+      if detail /= "plugin/x: t [match=" ++ want ++ "]"
+        then miss (want ++ " in a detail: " ++ detail)
+        else return ()
+      message <- refused (VMap [("m", VMap [("$MERGE", given)])])
+      if not (("plugin/plugin_shape_invalid: invalid $MERGE directive at m: " ++ want ++ " [") `isPrefixOf` message)
+        then miss (want ++ " in a message: " ++ message)
+        else return ()
+
+    refused :: Value -> IO String
+    refused shape = do
+      outcome <- try (resolveOptions (VMap [("ref", VStr "r"), ("shape", shape)]))
+      return $ case outcome of
+        Right _ -> "no error"
+        Left e -> case fromException e of
+          Just plugin -> peMessage plugin
+          Nothing -> "raised " ++ show (e :: SomeException)
+
+    miss :: String -> IO ()
+    miss why = do
+      modifyIORef' tally (\t -> t {tFailures = tFailures t + 1})
+      putStrLn ("number: " ++ why)
+
 main :: IO ()
 main = do
   cor <- loadCorpus
@@ -266,6 +415,8 @@ main = do
 
   coverage cor tally
   nanBands tally
+  priorities tally
+  numbers tally
 
   t <- readIORef tally
   if tEntries t == 0

@@ -10,8 +10,10 @@ import java.util.function.Function;
 import voxgig.plugin.Config;
 import voxgig.plugin.Env;
 import voxgig.plugin.Graph;
+import voxgig.plugin.Json;
 import voxgig.plugin.Order;
 import voxgig.plugin.Plugin;
+import voxgig.plugin.PluginException;
 import voxgig.plugin.Point;
 import voxgig.plugin.Refs;
 import voxgig.plugin.Resolve;
@@ -247,6 +249,222 @@ public final class Runner {
     }
   }
 
+  // given is ref, pos and priority, three to a candidate. A priority of
+  // null is none given.
+  private static String rank(Object... given) {
+    List<Object> candidates = new ArrayList<>();
+    for (int i = 0; i < given.length; i += 3) {
+      Map<String, Object> provides = pairs("name", "s");
+      if (null != given[i + 2]) {
+        provides.put("priority", given[i + 2]);
+      }
+      candidates.add(pairs("ref", given[i], "pos", ((Integer) given[i + 1]).doubleValue(), "provides", provides));
+    }
+    List<String> refs = new ArrayList<>();
+    for (Object c : Plugin.resolveCapability(pairs("name", "s"), candidates)) {
+      refs.add(String.valueOf(Types.get(c, "ref")));
+    }
+    return String.join(" ", refs);
+  }
+
+  // Every step-th priority is NaN, in a list long enough for any sort. The
+  // want is worked out here, NaN as 0 and then by place, and the mark is
+  // the same sum in every port.
+  private static String longrank(int count, int step) {
+    Object[] given = new Object[count * 3];
+    List<Integer> want = new ArrayList<>();
+    for (int i = 0; i < count; i++) {
+      given[3 * i] = "r" + i;
+      given[3 * i + 1] = i;
+      given[3 * i + 2] = 0 == i % step ? Double.NaN : (double) ((i * 13) % 40 - 20);
+      want.add(i);
+    }
+    Comparator<Integer> key = Comparator.comparingInt(i -> 0 == i % step ? 0 : (i * 13) % 40 - 20);
+    want.sort(key.thenComparing(i -> i));
+    List<String> refs = new ArrayList<>();
+    int mark = 0;
+    for (int place = 0; place < count; place++) {
+      refs.add("r" + want.get(place));
+      mark += (place + 1) * want.get(place);
+    }
+    return rank(given).equals(String.join(" ", refs)) + " " + mark;
+  }
+
+  private static String refused(Object value) {
+    try {
+      Config.resolveOptions(pairs("ref", "r", "shape", pairs("m", pairs("$MERGE", value))));
+      return "no error";
+    } catch (PluginException e) {
+      return e.getMessage();
+    } catch (RuntimeException e) {
+      return "raised " + e.getClass().getSimpleName() + ": " + e.getMessage();
+    }
+  }
+
+  private static void written(Object value, String want) {
+    String got;
+    try {
+      got = Json.write(value);
+    } catch (RuntimeException e) {
+      got = "raised " + e.getClass().getSimpleName() + ": " + e.getMessage();
+    }
+    if (!want.equals(got)) {
+      FAILURES.add("number: " + want + " is written as " + got);
+    }
+    String message = refused(value);
+    if (!message.startsWith("plugin/plugin_shape_invalid: invalid $MERGE directive at m: " + want + " [")) {
+      FAILURES.add("number: " + want + " in a message: " + message);
+    }
+  }
+
+  // A number is written as JSON.stringify writes it. The corpus cannot
+  // state NaN, an infinity or negative zero, and the reader gives none of
+  // Java's whole number types, so they are tried here.
+  private static void numbersWritten() {
+    Object[] cases = {
+      Double.NaN, "null", Double.POSITIVE_INFINITY, "null", Double.NEGATIVE_INFINITY, "null",
+      0.0, "0", -0.0, "0",
+      9007199254740992.0, "9007199254740992", 9007199254740994.0, "9007199254740994",
+      9223372036854775808.0, "9223372036854776000", 18446744073709551616.0, "18446744073709552000",
+      1e21, "1e+21", 1e-7, "1e-7", Double.MIN_VALUE, "5e-324",
+      Double.MAX_VALUE, "1.7976931348623157e+308",
+      1e20, "100000000000000000000", 1e300, "1e+300", 1e-6, "0.000001",
+      0.30000000000000004, "0.30000000000000004", 1.5, "1.5", 100.0, "100",
+      123456789012345680000.0, "123456789012345680000", 1e16, "10000000000000000",
+      999999999999999900000.0, "999999999999999900000", 1e22, "1e+22", 1e23, "1e+23",
+      1.5e-10, "1.5e-10", 4.35, "4.35", 0.000001234, "0.000001234", 1.2345e-7, "1.2345e-7",
+      3 * Double.MIN_VALUE, "1.5e-323", 2.2250738585072014e-308, "2.2250738585072014e-308",
+      0.1, "0.1", 1.0 / 3.0, "0.3333333333333333", 5e-7, "5e-7", 12345.678, "12345.678",
+    };
+    for (int i = 0; i < cases.length; i += 2) {
+      double value = (Double) cases[i];
+      String text = (String) cases[i + 1];
+      written(value, text);
+      written(-value, "null".equals(text) || "0".equals(text) ? text : "-" + text);
+    }
+
+    java.math.BigInteger two = java.math.BigInteger.TWO;
+    Object[] hosts = {
+      5, "5", 5L, "5", (short) 5, "5", (byte) -128, "-128",
+      9007199254740993L, "9007199254740992", -9007199254740993L, "-9007199254740992",
+      9007199254740995L, "9007199254740996", 1152921504606846977L, "1152921504606847000",
+      Long.MAX_VALUE, "9223372036854776000", Long.MIN_VALUE, "-9223372036854776000",
+      0.5f, "0.5", 0.1f, "0.10000000149011612", Float.POSITIVE_INFINITY, "null",
+      two.pow(64).subtract(java.math.BigInteger.ONE), "18446744073709552000",
+      java.math.BigInteger.TEN.pow(400), "null",
+      new java.math.BigDecimal("1e21"), "1e+21", new java.math.BigDecimal("0.1"), "0.1",
+      new java.math.BigDecimal("9007199254740993"), "9007199254740992",
+      new java.util.concurrent.atomic.AtomicLong(9007199254740993L), "9007199254740992",
+    };
+    for (int i = 0; i < hosts.length; i += 2) {
+      written(hosts[i], (String) hosts[i + 1]);
+    }
+
+    List<Object> inner = new ArrayList<>();
+    inner.add(9007199254740993L);
+    List<Object> value = new ArrayList<>();
+    for (Object item : new Object[] {1e300, -1e300, 2.0, 0.5, -0.0, Double.NaN}) {
+      value.add(item);
+    }
+    Map<String, Object> last = new TreeMap<>();
+    last.put("b", -0.0);
+    last.put("a", inner);
+    value.add(last);
+    written(value, "[1e+300,-1e+300,2,0.5,0,null,{\"a\":[9007199254740992],\"b\":0}]");
+  }
+
+  // A priority JSON cannot state, so the corpus holds none of these.
+  private static void priorities() {
+    double nan = Double.NaN;
+    double inf = Double.POSITIVE_INFINITY;
+    java.math.BigInteger huge = java.math.BigInteger.TEN.pow(400);
+    Map<String, java.util.function.Supplier<String>> cases = new LinkedHashMap<>();
+    Map<String, String> want = new LinkedHashMap<>();
+
+    cases.put("NaN then -1", () -> rank("a", 0, nan, "b", 1, -1.0));
+    want.put("NaN then -1", "b a");
+    cases.put("NaN then 1", () -> rank("a", 0, nan, "b", 1, 1.0));
+    want.put("NaN then 1", "a b");
+    cases.put("1 then NaN", () -> rank("a", 0, 1.0, "b", 1, nan));
+    want.put("1 then NaN", "b a");
+    cases.put("-1 then NaN", () -> rank("a", 0, -1.0, "b", 1, nan));
+    want.put("-1 then NaN", "a b");
+    cases.put("NaN twice", () -> rank("b", 1, nan, "a", 0, nan));
+    want.put("NaN twice", "a b");
+    cases.put("NaN and none", () -> rank("b", 1, nan, "a", 0, null));
+    want.put("NaN and none", "a b");
+    cases.put("none and NaN", () -> rank("b", 1, null, "a", 0, nan));
+    want.put("none and NaN", "a b");
+    cases.put("1, NaN, -1", () -> rank("a", 0, 1.0, "b", 1, nan, "c", 2, -1.0));
+    want.put("1, NaN, -1", "c b a");
+    cases.put("infinite then 1e308", () -> rank("a", 0, inf, "b", 1, 1e308));
+    want.put("infinite then 1e308", "b a");
+    cases.put("1e308 then infinite", () -> rank("a", 0, 1e308, "b", 1, inf));
+    want.put("1e308 then infinite", "a b");
+    cases.put("-1e308 then -infinite", () -> rank("a", 0, -1e308, "b", 1, -inf));
+    want.put("-1e308 then -infinite", "b a");
+    cases.put("-infinite then -1e308", () -> rank("a", 0, -inf, "b", 1, -1e308));
+    want.put("-infinite then -1e308", "a b");
+    cases.put("infinite twice", () -> rank("b", 1, inf, "a", 0, inf));
+    want.put("infinite twice", "a b");
+    cases.put("-infinite twice", () -> rank("b", 1, -inf, "a", 0, -inf));
+    want.put("-infinite twice", "a b");
+    cases.put("infinite then -infinite", () -> rank("a", 0, inf, "b", 1, -inf));
+    want.put("infinite then -infinite", "b a");
+    cases.put("-infinite then infinite", () -> rank("a", 0, -inf, "b", 1, inf));
+    want.put("-infinite then infinite", "a b");
+    cases.put("0 then -0", () -> rank("b", 1, -0.0, "a", 0, 0.0));
+    want.put("0 then -0", "a b");
+    cases.put("-0 then 0", () -> rank("b", 1, 0.0, "a", 0, -0.0));
+    want.put("-0 then 0", "a b");
+    cases.put("-0 among fractions", () -> rank("a", 0, 0.5, "b", 1, -0.0, "c", 2, 0.0, "d", 3, -0.5));
+    want.put("-0 among fractions", "d b c a");
+
+    // Java's own number types: the band reader takes each, and so does this.
+    Object[] twos = {
+      2, 2L, 2f, (short) 2, (byte) 2, new java.math.BigDecimal("2"), java.math.BigInteger.TWO,
+      new java.util.concurrent.atomic.AtomicInteger(2), new java.util.concurrent.atomic.AtomicLong(2L),
+    };
+    for (Object two : twos) {
+      String type = two.getClass().getSimpleName();
+      cases.put("a " + type + " of 2", () -> rank("a", 0, 3.0, "b", 1, two, "c", 2, 1.0));
+      want.put("a " + type + " of 2", "c b a");
+    }
+    cases.put("two that share a double", () -> rank("b", 1, 9007199254740992L, "a", 0, 9007199254740993L));
+    want.put("two that share a double", "a b");
+    cases.put(
+        "two that share a double, the other way",
+        () -> rank("b", 1, 9007199254740993L, "a", 0, 9007199254740992L));
+    want.put("two that share a double, the other way", "a b");
+    cases.put("a BigInteger past a double, twice", () -> rank("b", 1, huge, "a", 0, huge.pow(2)));
+    want.put("a BigInteger past a double, twice", "a b");
+    cases.put("a BigInteger past a double, then 1e308", () -> rank("a", 0, huge, "b", 1, 1e308));
+    want.put("a BigInteger past a double, then 1e308", "b a");
+    cases.put("a BigDecimal of a half", () -> rank("a", 0, 1.0, "b", 1, new java.math.BigDecimal("0.5"), "c", 2, null));
+    want.put("a BigDecimal of a half", "c b a");
+
+    cases.put("96, every third NaN", () -> longrank(96, 3));
+    want.put("96, every third NaN", "true 250013");
+    cases.put("40, every third NaN", () -> longrank(40, 3));
+    want.put("40, every third NaN", "true 14902");
+    cases.put("128, every second NaN", () -> longrank(128, 2));
+    want.put("128, every second NaN", "true 563670");
+    cases.put("200, every fifth NaN", () -> longrank(200, 5));
+    want.put("200, every fifth NaN", "true 2007400");
+
+    for (Map.Entry<String, java.util.function.Supplier<String>> c : cases.entrySet()) {
+      String got;
+      try {
+        got = c.getValue().get();
+      } catch (RuntimeException e) {
+        got = "raised " + e.getClass().getSimpleName() + ": " + e.getMessage();
+      }
+      if (!want.get(c.getKey()).equals(got)) {
+        FAILURES.add("priority: " + c.getKey() + ": got " + got + ", want " + want.get(c.getKey()));
+      }
+    }
+  }
+
   public static void main(String[] args) {
     Function<Object, Object> parse = e -> Refs.parseRef(Types.get(e, "in"));
     Function<Object, Object> format =
@@ -363,6 +581,8 @@ public final class Runner {
 
     hostbands();
     nanbands();
+    priorities();
+    numbersWritten();
 
     // ---- coverage ----------------------------------------------------
     //

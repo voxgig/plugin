@@ -46,7 +46,8 @@ object Capability {
             if (null == version) 1.0 else 0.0,
             if (null == version) listOf(0.0, 0.0, 0.0)
             else Version.versionParts(version as String).map { -it },
-            asDouble(Types.get(prov, "priority")),
+            // Read as a band is: what is no number is none given.
+            Types.bandOf(Types.get(prov, "priority")),
             asDouble(Types.get(cand, "pos"))
         )
     }

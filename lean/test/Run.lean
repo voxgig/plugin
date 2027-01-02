@@ -228,6 +228,137 @@ def nanBands (tally : IO.Ref Tally) : IO Unit := do
       tally.modify (fun t => { t with failures := t.failures + 1 })
       IO.println ("nan band: " ++ name ++ ": got " ++ got ++ ", want " ++ want)
 
+-- --- capability: a priority JSON cannot state -------------------------
+
+/-- `(ref, pos, priority)`, with `none` for a provider that states
+none. -/
+def priRank (given : List (String × Nat × Option Float)) : PluginM String := do
+  let candidates := given.map (fun (r, pos, priority) =>
+    let named := Value.vmap.set "name" (.str "s")
+    let provides := match priority with
+      | some n => named.set "priority" (.num n)
+      | none => named
+    ((Value.vmap.set "ref" (.str r)).set "pos" (.num (Float.ofNat pos))).set "provides" provides)
+  let ranked ← resolveCapability (Value.vmap.set "name" (.str "s")) (.list candidates)
+  return String.intercalate " " (ranked.items.map (fun c => (c.get "ref").asStr))
+
+/-- One place put into a list already in order, after every place whose
+key is no greater. -/
+def priInsert (key : Nat → Int) (one : Nat) : List Nat → List Nat
+  | [] => [one]
+  | x :: rest => if key x ≤ key one then x :: priInsert key one rest else one :: x :: rest
+
+/-- Every step-th priority is NaN, in a list long enough for any sort.
+The want is worked out here, NaN as 0 and then by place, and the mark
+is the same sum in every port. -/
+def priLong (count step : Nat) : PluginM String := do
+  let nan : Float := 0.0 / 0.0
+  let key : Nat → Int := fun i => if i % step == 0 then 0 else Int.ofNat ((i * 13) % 40) - 20
+  let all := List.range count
+  let want := all.foldl (fun sorted i => priInsert key i sorted) []
+  let mark := (want.zip all).foldl (fun sum (pos, place) => sum + (place + 1) * pos) 0
+  let got ← priRank (all.map (fun i =>
+    ("r" ++ toString i, i, some (if i % step == 0 then nan else Float.ofInt (key i)))))
+  let refs := String.intercalate " " (want.map (fun i => "r" ++ toString i))
+  return (if got == refs then "true " else "false ") ++ toString mark
+
+/-- The corpus holds none of these. -/
+def priorities (tally : IO.Ref Tally) : IO Unit := do
+  let nan : Float := 0.0 / 0.0
+  let inf : Float := 1.0 / 0.0
+  let asked : List (String × String × PluginM String) := [
+    ("NaN then -1", "b a", priRank [("a", 0, some nan), ("b", 1, some (-1.0))]),
+    ("NaN then 1", "a b", priRank [("a", 0, some nan), ("b", 1, some 1.0)]),
+    ("1 then NaN", "b a", priRank [("a", 0, some 1.0), ("b", 1, some nan)]),
+    ("-1 then NaN", "a b", priRank [("a", 0, some (-1.0)), ("b", 1, some nan)]),
+    ("NaN twice", "a b", priRank [("b", 1, some nan), ("a", 0, some nan)]),
+    ("NaN and none", "a b", priRank [("b", 1, some nan), ("a", 0, none)]),
+    ("none and NaN", "a b", priRank [("b", 1, none), ("a", 0, some nan)]),
+    ("1, NaN, -1", "c b a", priRank [("a", 0, some 1.0), ("b", 1, some nan), ("c", 2, some (-1.0))]),
+    ("infinite then 1e308", "b a", priRank [("a", 0, some inf), ("b", 1, some 1e308)]),
+    ("1e308 then infinite", "a b", priRank [("a", 0, some 1e308), ("b", 1, some inf)]),
+    ("-1e308 then -infinite", "b a", priRank [("a", 0, some (-1e308)), ("b", 1, some (-inf))]),
+    ("-infinite then -1e308", "a b", priRank [("a", 0, some (-inf)), ("b", 1, some (-1e308))]),
+    ("infinite twice", "a b", priRank [("b", 1, some inf), ("a", 0, some inf)]),
+    ("-infinite twice", "a b", priRank [("b", 1, some (-inf)), ("a", 0, some (-inf))]),
+    ("infinite then -infinite", "b a", priRank [("a", 0, some inf), ("b", 1, some (-inf))]),
+    ("-infinite then infinite", "a b", priRank [("a", 0, some (-inf)), ("b", 1, some inf)]),
+    ("0 then -0", "a b", priRank [("b", 1, some (-0.0)), ("a", 0, some 0.0)]),
+    ("-0 then 0", "a b", priRank [("b", 1, some 0.0), ("a", 0, some (-0.0))]),
+    ("-0 among fractions", "d b c a",
+      priRank [("a", 0, some 0.5), ("b", 1, some (-0.0)), ("c", 2, some 0.0), ("d", 3, some (-0.5))]),
+    ("96, every third NaN", "true 250013", priLong 96 3),
+    ("40, every third NaN", "true 14902", priLong 40 3),
+    ("128, every second NaN", "true 563670", priLong 128 2),
+    ("200, every fifth NaN", "true 2007400", priLong 200 5)]
+
+  for (name, want, run) in asked do
+    let outcome ← run.run
+    let got := match outcome with
+      | .ok s => s
+      | .error e => "raised " ++ e.code
+    if got != want then
+      tally.modify (fun t => { t with failures := t.failures + 1 })
+      IO.println ("priority: " ++ name ++ ": got " ++ got ++ ", want " ++ want)
+
+/-- The message `resolveOptions` refuses a shape with, or `no error`. -/
+def numRefused (directive : Value) : IO String := do
+  let shape := Value.vmap.set "m" (Value.vmap.set "$MERGE" directive)
+  let outcome ← (resolveOptions ((Value.vmap.set "ref" (.str "r")).set "shape" shape)).run
+  return match outcome with
+    | .ok _ => "no error"
+    | .error e => e.message
+
+def numWritten (tally : IO.Ref Tally) (given : Value) (want : String) : IO Unit := do
+  let miss (why : String) : IO Unit := do
+    tally.modify (fun t => { t with failures := t.failures + 1 })
+    IO.println ("number: " ++ want ++ why)
+  let got := Value.json given
+  if got != want then miss (" is written as " ++ got)
+  let detail := formatError "x" "t" (details1 "match" given)
+  if detail != "plugin/x: t [match=" ++ want ++ "]" then miss (" in a detail: " ++ detail)
+  let message ← numRefused given
+  if !message.startsWith ("plugin/plugin_shape_invalid: invalid $MERGE directive at m: " ++ want ++ " [") then
+    miss (" in a message: " ++ message)
+
+def numCheck (tally : IO.Ref Tally) (given : Float) (want : String) : IO Unit := do
+  numWritten tally (.num given) want
+  let message ← numRefused (Value.vmap.set "deep" (.num given))
+  if message != "no error"
+      && !message.startsWith ("plugin/plugin_shape_invalid: invalid $MERGE deep at m: " ++ want ++ " [") then
+    tally.modify (fun t => { t with failures := t.failures + 1 })
+    IO.println ("number: " ++ want ++ " as a depth: " ++ message)
+
+/-- A number is written as `JSON.stringify` writes it. The corpus cannot
+state NaN, an infinity or negative zero, so they are tried here. -/
+def numbers (tally : IO.Ref Tally) : IO Unit := do
+  let nan : Float := 0.0 / 0.0
+  let inf : Float := 1.0 / 0.0
+  let tiny : Float := 5e-324
+  let cases : List (Float × String) := [
+    (nan, "null"), (inf, "null"), (0.0, "0"), (-0.0, "0"),
+    (9007199254740992.0, "9007199254740992"), (9007199254740994.0, "9007199254740994"),
+    (9223372036854775808.0, "9223372036854776000"),
+    (18446744073709551616.0, "18446744073709552000"),
+    (1e21, "1e+21"), (1e-7, "1e-7"), (tiny, "5e-324"),
+    (1.7976931348623157e308, "1.7976931348623157e+308"),
+    (1e20, "100000000000000000000"), (1e300, "1e+300"), (1e-6, "0.000001"),
+    (0.30000000000000004, "0.30000000000000004"), (1.5, "1.5"), (100.0, "100"),
+    (123456789012345680000.0, "123456789012345680000"), (1e16, "10000000000000000"),
+    (999999999999999900000.0, "999999999999999900000"), (1e22, "1e+22"), (1e23, "1e+23"),
+    (1.5e-10, "1.5e-10"), (4.35, "4.35"), (0.000001234, "0.000001234"),
+    (1.2345e-7, "1.2345e-7"), (3.0 * tiny, "1.5e-323"),
+    (2.2250738585072014e-308, "2.2250738585072014e-308"), (0.1, "0.1"),
+    (1.0 / 3.0, "0.3333333333333333"), (5e-7, "5e-7"), (12345.678, "12345.678")]
+  for (value, text) in cases do
+    numCheck tally value text
+    numCheck tally (-value) (if text == "null" || text == "0" then text else "-" ++ text)
+
+  let held := (Value.vmap.set "b" (.num (-0.0))).set "a" (.list [.num inf, .num 9007199254740992.0])
+  numWritten tally
+    (.list [.num 1e300, .num (-1e300), .num 2.0, .num 0.5, .num (-0.0), .num nan, held])
+    "[1e+300,-1e+300,2,0.5,0,null,{\"a\":[null,9007199254740992],\"b\":0}]"
+
 def main : IO Unit := do
   let cor ← loadCorpus
   let tally ← IO.mkRef ({} : Tally)
@@ -246,6 +377,8 @@ def main : IO Unit := do
 
   coverage cor tally
   nanBands tally
+  priorities tally
+  numbers tally
 
   let t ← tally.get
   if t.entries == 0 then

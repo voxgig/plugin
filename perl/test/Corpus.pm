@@ -59,6 +59,10 @@ sub corpus {
     open my $fh, '<:raw', $SPEC or die "cannot read $SPEC: $!";
     my $text = do { local $/; <$fh> };
     close $fh;
+    # JSON::PP hands a whole number of 21 digits or more as text. The
+    # corpus means a number, so one outside any string is given a fraction.
+    $text =~ s{("(?:[^"\\]++|\\.)*+")|(?<![0-9.eE+\-])(-?[0-9]{21,})(?![0-9.eE])}
+              {defined $1 ? $1 : "$2.0"}ge;
     $CACHE = JSON::PP->new->decode($text);
     return $CACHE;
 }

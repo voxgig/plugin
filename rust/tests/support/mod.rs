@@ -67,61 +67,59 @@ pub fn same(a: &Value, b: &Value) -> bool {
 /// does not name are ignored. `__EXISTS__` asserts presence without
 /// pinning a value; `/re/` matches a string as a regular expression.
 pub fn matches(expect: &Value, actual: &Got) -> bool {
-    if let Some(sentinel) = expect.as_str() {
-        match sentinel {
-            "__EXISTS__" => {
-                return matches!(actual, Got::Present(v) if !v.is_null());
-            }
+    // The oracle reads the enum and the pairs for itself.
+    let got_null = matches!(actual, Got::Present(Value::Null));
+    if let Value::Str(sentinel) = expect {
+        match sentinel.as_str() {
+            "__EXISTS__" => return matches!(actual, Got::Present(_)) && !got_null,
             "__UNDEF__" => return matches!(actual, Got::Missing),
-            "__NULL__" => {
-                return matches!(actual, Got::Present(v) if v.is_null());
-            }
+            "__NULL__" => return got_null,
             _ => {}
         }
     }
 
+    let null = Value::Null;
     let actual = match actual {
-        Got::Missing => Value::Null,
-        Got::Present(v) => v.clone(),
+        Got::Missing => &null,
+        Got::Present(v) => v,
     };
 
-    if let Some(pattern) = expect.as_str() {
+    if let Value::Str(pattern) = expect {
         if 2 < pattern.len() && pattern.starts_with('/') && pattern.ends_with('/') {
-            let text = match actual.as_str() {
-                Some(t) => t,
-                None => return false,
+            return match actual {
+                Value::Str(text) => regex_lite(&pattern[1..pattern.len() - 1], text),
+                _ => false,
             };
-            return regex_lite(&pattern[1..pattern.len() - 1], text);
         }
     }
 
     if let Value::List(want) = expect {
-        let got = match actual.as_list() {
-            Some(l) => l.clone(),
-            None => return false,
+        return match actual {
+            Value::List(got) => {
+                want.len() == got.len()
+                    && want
+                        .iter()
+                        .zip(got.iter())
+                        .all(|(w, g)| matches(w, &Got::Present(g.clone())))
+            }
+            _ => false,
         };
-        return want.len() == got.len()
-            && want
-                .iter()
-                .zip(got.iter())
-                .all(|(w, g)| matches(w, &Got::Present(g.clone())));
     }
 
     if let Value::Map(want) = expect {
-        if actual.as_map().is_none() {
-            return false;
-        }
-        return want.iter().all(|(k, w)| {
-            let got = if actual.has(k) {
-                Got::Present(actual.get(k))
-            } else {
-                Got::Missing
-            };
-            matches(w, &got)
-        });
+        return match actual {
+            Value::Map(got) => want.iter().all(|(k, w)| {
+                let found = match got.get(k) {
+                    Some(v) => Got::Present(v.clone()),
+                    None => Got::Missing,
+                };
+                matches(w, &found)
+            }),
+            _ => false,
+        };
     }
 
-    same(expect, &actual)
+    same(expect, actual)
 }
 
 pub fn regex_lite(pattern: &str, text: &str) -> bool {
