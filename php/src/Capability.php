@@ -63,7 +63,8 @@ function rank_key(array $cand): array
     return [
         null === $version ? 1 : 0,
         array_map(static function ($n) { return -$n; }, $parts),
-        $prov['priority'] ?? 0,
+        // Read as a band is: what is no number is none given.
+        band_of($prov['priority'] ?? null),
         $cand['pos'] ?? 0,
     ];
 }

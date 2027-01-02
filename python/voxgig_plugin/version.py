@@ -15,7 +15,7 @@ to fix.
 
 import re
 
-from .types import fail
+from .types import fail, joined
 
 # `\Z`, NOT `$` — the same trap as the ref grammar. Python's `$` also
 # matches before a trailing newline, so `^...$` accepts "2.1\n" as a
@@ -46,7 +46,7 @@ def parse_range(text):
       '~2.1'   >= 2.1.0 and < 2.2.0
     """
     if not isinstance(text, str) or 0 == len(text):
-        fail('plugin_bad_range', 'invalid range: ' + str(text),
+        fail('plugin_bad_range', 'invalid range: ' + joined(text),
              {'range': text})
 
     tilde = text.startswith('~')
@@ -68,7 +68,7 @@ def parse_range(text):
 
 def parse_version(text):
     if not isinstance(text, str):
-        fail('plugin_bad_range', 'invalid version: ' + str(text),
+        fail('plugin_bad_range', 'invalid version: ' + joined(text),
              {'version': text})
     found = VERSION_RE.match(text)
     if None is found:

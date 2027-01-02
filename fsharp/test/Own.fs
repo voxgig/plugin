@@ -93,6 +93,41 @@ let private ranked (provided: (string * obj) list list) : string =
     |> List.map _.Ref
     |> words
 
+/// Candidates of no version, each with its position and its priority.
+let private placed (given: (string * int * obj) list) : string =
+    let candidate (ref, pos, priority) =
+        { Candidate.Ref = ref
+          Pos = pos
+          Provides = table [ "name", "s"; "priority", priority ] }
+
+    Plugin.resolvecapability (table [ "name", "s" ]) (List.map candidate given)
+    |> List.map _.Ref
+    |> words
+
+/// The exact value of a finite double, as a numerator and a denominator.
+let private exact (value: double) : bigint * bigint =
+    let bits = BitConverter.DoubleToInt64Bits value
+    let exponent = int ((bits >>> 52) &&& 0x7FFL)
+    let digits = bigint (bits &&& 0xFFFFFFFFFFFFFL) + (if 0 = exponent then 0I else 1I <<< 52)
+    let power = max exponent 1 - 1075
+    let signed = if bits < 0L then -digits else digits
+    if power < 0 then signed, 1I <<< -power else signed <<< power, 1I
+
+/// Whether no other double is as near to num / den, or only an odd one.
+let private isnearest (num: bigint) (den: bigint) (value: double) : bool =
+    let miss (at: double) =
+        let top, bottom = exact at
+        abs (num * bottom - top * den), bottom
+
+    let own, bottom = miss value
+    let iseven = 0L = (BitConverter.DoubleToInt64Bits value &&& 1L)
+
+    [ Math.BitDecrement value; Math.BitIncrement value ]
+    |> List.forall (fun other ->
+        let theirs, under = miss other
+        let order = compare (own * under) (theirs * bottom)
+        order < 0 || (0 = order && iseven))
+
 let private plugin (name: string) (define: Instance -> unit) : Definition =
     { Definition.Named name with
         Define = define }
@@ -217,7 +252,7 @@ let private values: (string * (unit -> unit)) list =
               equal true (matches two 2.0)
               equal false (matches two 3.0)
 
-          equal true (matches 0.1f 0.1)
+          equal true (matches 0.1f 0.10000000149011612)
           equal true (matches 9223372036854776833UL 9223372036854777856.0)
           equal true (matches -997136168279649383.6509016755M -9.971361682796494e17)
           equal false (matches nan nan)
@@ -245,6 +280,40 @@ let private values: (string * (unit -> unit)) list =
           equal "a b" (ranked [ [ "version", "0" ]; [ "version", "NaN" ] ])
           equal "a b" (ranked [ [ "version", "1" ]; [ "version", "1"; "priority", nan ] ])
           equal "b a" (ranked [ [ "version", "1"; "priority", nan ]; [ "version", "1"; "priority", -1 ] ])
+          equal "a b" (ranked [ []; [ "version", null ] ])
+          equal "b a" (ranked [ [ "version", null ]; [ "version", "0" ] ])
+
+      "a priority is read as a band is",
+      fun () ->
+          for two in TWOS do
+              equal "c b a" (placed [ "a", 0, 3.0; "b", 1, two; "c", 2, 1.0 ])
+
+          for none in [ null; box nan; nanf; "5"; true; json "[5]"; json """{ "a": 5 }"""; 5I ] do
+              equal "d b c a" (placed [ "a", 0, 0.5; "b", 1, none; "c", 2, -0.0; "d", 3, -0.5 ])
+
+          for first, last in
+              [ box 1e308, box infinity
+                -infinity, -1e308
+                -infinity, infinity
+                null, 0.5M
+                -0.1M, null ] do
+              equal "a b" (placed [ "b", 0, last; "a", 1, first ])
+
+          for one, other in
+              [ box infinity, box infinity
+                0.0, -0.0
+                9007199254740992L, 9007199254740993L
+                UInt64.MaxValue, 18446744073709551616.0
+                Decimal.MaxValue, 7.922816251426434e28 ] do
+              equal "a b" (placed [ "b", 1, one; "a", 0, other ])
+              equal "a b" (placed [ "b", 1, other; "a", 0, one ])
+
+      "a priority of NaN among many",
+      fun () ->
+          for count, step in [ 96, 3; 40, 3; 128, 2; 200, 5 ] do
+              let own pos = if 0 = pos % step then 0 else pos * 13 % 40 - 20
+              let given = [ for pos in 0 .. count - 1 -> $"r{pos}", pos, box (if 0 = pos % step then nan else double (own pos)) ]
+              equal (words [ for pos in List.sortBy own [ 0 .. count - 1 ] -> $"r{pos}" ]) (placed given)
 
       "an instance is off where `active` is not true in the canonical",
       fun () ->
@@ -433,13 +502,73 @@ let private texts: (string * (unit -> unit)) list =
           for source in [ ""; " "; "{"; "[1,]"; "{\"a\":1,}"; "01"; "+1"; ".5"; "1."; "NaN"; "'a'"; "1 2"; "\"\n\""; "tru"; "// a\n1" ] do
               raised (fun () -> Json.parse source) |> ignore
 
+      "a number of any type is the double nearest it",
+      fun () ->
+          let whole (value: uint64) =
+              [ box value, bigint value, 1I
+                decimal value, bigint value, 1I
+                -(decimal value), -(bigint value), 1I ]
+
+          let scaled (digits: string) (scale: int) =
+              let value = bigint.Parse(digits, CultureInfo.InvariantCulture)
+              let part (shift: int) = int (uint32 ((value >>> shift) &&& 4294967295I))
+
+              [ for isnegative, num in [ false, value; true, -value ] ->
+                    box (Decimal(part 0, part 32, part 64, isnegative, byte scale)), num, pown 10I scale ]
+
+          // Half way between two doubles, and a step to either side.
+          let random = Random 7
+          let halves = [ for _ in 1..400 -> (uint64 (random.NextInt64(1L <<< 52, 1L <<< 53)) <<< 11) + 1024UL ]
+
+          let given =
+              [ for half in 9223372036854776832UL :: 18446744073709550592UL :: 9007199254740993UL :: halves do
+                    yield! List.collect whole [ half - 1UL; half; half + 1UL ]
+
+                for digits in
+                    [ "79228162514264337593543950335"
+                      "18455751272964294657"
+                      "9007199254740993"
+                      "1"
+                      "10000000000000001"
+                      "1000000000000000055511151231"
+                      "2999999999999999888977697537" ] do
+                    yield! List.collect (scaled digits) [ 0; 1; 2; 9; 17; 27; 28 ] ]
+
+          for culture in [ "tr-TR"; "de-DE"; "fa-IR" ] do
+              within culture (fun () ->
+                  for value, num, den in given do
+                      let read = Double.Parse(Json.text value, CultureInfo.InvariantCulture)
+                      equal (value, true) (value, isnearest num den read))
+
+      "a number is written as the canonical writes it",
+      fun () ->
+          for value, want in
+              [ 1e21, "1e+21"
+                1e20, "100000000000000000000"
+                999999999999999900000.0, "999999999999999900000"
+                9223372036854775808.0, "9223372036854776000"
+                1e-6, "0.000001"
+                1e-7, "1e-7"
+                0.1 + 0.2, "0.30000000000000004"
+                1000000000000000.2, "1000000000000000.2"
+                190279054667019.12, "190279054667019.12"
+                Double.Epsilon, "5e-324"
+                Double.MaxValue, "1.7976931348623157e+308"
+                2.2250738585072014e-308, "2.2250738585072014e-308" ] do
+              let shape (value: obj) = table [ "m", table [ "$MERGE", value ] ]
+
+              for given, text in [ value, want; -value, "-" + want ] do
+                  equal text (Json.text given)
+                  let refused = refusal (fun () -> Plugin.resolveoptions { ResolveInput.Of "r" with Shape = shape given })
+                  equal true (refused.Message.StartsWith($"plugin/plugin_shape_invalid: invalid $MERGE directive at m: {text} [", StringComparison.Ordinal))
+
       "JSON text",
       fun () ->
           for value, want in
               [ null, "null"
                 box false, "false"
                 2M, "2"
-                0.1f, "0.1"
+                0.1f, "0.10000000149011612"
                 -1.5, "-1.5"
                 -0.0, "0"
                 0.000012, "0.000012"
@@ -480,7 +609,7 @@ let private texts: (string * (unit -> unit)) list =
                               Refs = [ "mini" ] }
 
                   equal (data (json """{ "mini": { "limit": { "size": 1.5 } } }""")) (data result.Options)
-                  equal "-1.5 0.1" (Json.text -1.5 + " " + Json.text 0.1f)
+                  equal "-1.5 0.1" (Json.text -1.5 + " " + Json.text 0.1M)
                   equal "0.25 200" (Json.text (Json.parse "25e-2") + " " + Json.text (Json.parse "2e+2"))
                   equal "a b" (ranked [ [ "version", "1" ]; [ "version", "1,5" ] ])
                   equal "B a b" (words ((Catalog [ for name in [ "b"; "B"; "a" ] -> Definition.Named name ]).Names())))

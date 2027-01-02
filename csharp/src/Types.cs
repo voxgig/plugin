@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Numerics;
 
 namespace Voxgig.Plugin
 {
@@ -83,17 +84,22 @@ namespace Voxgig.Plugin
         /// </summary>
         public static double BandOf(object value)
         {
-            var band = NumberOf(value);
+            var band = NumberOf(value) ?? 0;
             return double.IsNaN(band) ? 0 : band;
         }
 
-        private static double NumberOf(object value)
+        /// The double one of C#'s number types stands for, and null for
+        /// what is no number.
+        internal static double? NumberOf(object value)
         {
             switch (value)
             {
+                case ulong whole:
+                    return Nearest(new BigInteger(whole), BigInteger.One);
+                case decimal exact:
+                    return OfDecimal(exact);
                 case double _:
                 case float _:
-                case decimal _:
                 case sbyte _:
                 case byte _:
                 case short _:
@@ -101,11 +107,44 @@ namespace Voxgig.Plugin
                 case int _:
                 case uint _:
                 case long _:
-                case ulong _:
                     return Convert.ToDouble(value, CultureInfo.InvariantCulture);
                 default:
-                    return 0;
+                    return null;
             }
+        }
+
+        // Convert.ToDouble is a step off the nearest double for some
+        // ulong and decimal values, so these two are rounded here.
+        private static double OfDecimal(decimal exact)
+        {
+            var bits = decimal.GetBits(exact);
+            var whole = (new BigInteger((uint)bits[2]) << 64)
+                | (new BigInteger((uint)bits[1]) << 32)
+                | new BigInteger((uint)bits[0]);
+            if (whole.IsZero)
+            {
+                return 0;
+            }
+            var nearest = Nearest(whole, BigInteger.Pow(10, (bits[3] >> 16) & 0xFF));
+            return 0 > bits[3] ? -nearest : nearest;
+        }
+
+        // The double nearest p/q, half to even, for 0 <= p and 0 < q whose
+        // quotient is far inside a double's range.
+        private static double Nearest(BigInteger p, BigInteger q)
+        {
+            if (p.IsZero)
+            {
+                return 0;
+            }
+            var shift = 55 - (int)(p.GetBitLength() - q.GetBitLength());
+            var quo = BigInteger.DivRem(0 < shift ? p << shift : p, 0 < shift ? q : q << -shift, out var rem);
+            var extra = (int)quo.GetBitLength() - 53;
+            var head = (long)(quo >> extra);
+            var low = quo & ((BigInteger.One << extra) - 1);
+            var half = BigInteger.One << (extra - 1);
+            var up = low > half || (low == half && (!rem.IsZero || 1 == (head & 1)));
+            return Math.ScaleB((double)(up ? head + 1 : head), extra - shift);
         }
 
         /// <summary>
@@ -346,15 +385,52 @@ namespace Voxgig.Plugin
             return err is PluginException pe ? pe.Code : "";
         }
 
-        /// Invariant formatting, so a number in a message never depends on
-        /// the machine's locale.
+        /// A number as JSON.stringify writes it: the fewest digits that
+        /// read back, plain from 1e-6 up to 1e21 and with an exponent
+        /// outside that. NaN and the infinities are null. Invariant, so a
+        /// number in a message never depends on the machine's locale.
         public static string NumText(double n)
         {
-            if (n == Math.Floor(n) && !double.IsInfinity(n) && Math.Abs(n) < 1e15)
+            if (double.IsNaN(n) || double.IsInfinity(n))
             {
-                return ((long)n).ToString(CultureInfo.InvariantCulture);
+                return "null";
             }
-            return n.ToString("R", CultureInfo.InvariantCulture);
+            if (0 == n)
+            {
+                return "0";
+            }
+
+            // "R" has those digits, laid out as 1E-07 and 1E+21.
+            var text = Math.Abs(n).ToString("R", CultureInfo.InvariantCulture);
+            var mark = text.IndexOf('E');
+            var mantissa = 0 > mark ? text : text.Substring(0, mark);
+            var exp = 0 > mark
+                ? 0
+                : int.Parse(text.Substring(mark + 1), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture);
+            var dot = mantissa.IndexOf('.');
+            var wholelen = 0 > dot ? mantissa.Length : dot;
+            var all = mantissa.Replace(".", "");
+            var digits = all.TrimStart('0');
+            var point = wholelen + exp - (all.Length - digits.Length);
+            digits = digits.TrimEnd('0');
+            var count = digits.Length;
+            var sign = n < 0 ? "-" : "";
+
+            if (count <= point && point <= 21)
+            {
+                return sign + digits + new string('0', point - count);
+            }
+            if (0 < point && point <= 21)
+            {
+                return sign + digits.Substring(0, point) + "." + digits.Substring(point);
+            }
+            if (-6 < point && point <= 0)
+            {
+                return sign + "0." + new string('0', -point) + digits;
+            }
+            var head = digits.Substring(0, 1) + (1 < count ? "." + digits.Substring(1) : "");
+            return sign + head + (point < 1 ? "e-" : "e+")
+                + Math.Abs(point - 1).ToString(CultureInfo.InvariantCulture);
         }
     }
 

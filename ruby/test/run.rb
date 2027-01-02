@@ -224,6 +224,178 @@ third = { 'a' => nan, 'b' => -1 }
   FAILURES << "nan band: #{name}: got #{got}, want #{want}" unless want == got
 end
 
+# A priority JSON cannot state, so the corpus holds none of these.
+rank = lambda do |*given|
+  VoxgigPlugin.resolve_capability({ 'name' => 's' }, given.map do |ref, pos, *priority|
+    provides = { 'name' => 's' }
+    provides['priority'] = priority[0] unless priority.empty?
+    { 'ref' => ref, 'pos' => pos, 'provides' => provides }
+  end).map { |c| c['ref'] }.join(' ')
+end
+
+# Every step-th priority is NaN, in a list long enough for any sort. The
+# want is worked out here, NaN as 0 and then by place, and the mark is the
+# same sum in every port.
+long_rank = lambda do |count, step|
+  keys = (0...count).map { |i| [(i % step).zero? ? 0 : (i * 13) % 40 - 20, i] }
+  given = keys.map { |key, i| ["r#{i}", i, (i % step).zero? ? nan : key] }
+  want = keys.sort.map { |_, i| i }
+  mark = want.each_with_index.sum { |pos, place| (place + 1) * pos }
+  "#{rank.call(*given) == want.map { |pos| "r#{pos}" }.join(' ')} #{mark}"
+end
+
+inf = Float::INFINITY
+
+[
+  ['NaN then -1', 'b a', -> { rank.call(['a', 0, nan], ['b', 1, -1]) }],
+  ['NaN then 1', 'a b', -> { rank.call(['a', 0, nan], ['b', 1, 1]) }],
+  ['1 then NaN', 'b a', -> { rank.call(['a', 0, 1], ['b', 1, nan]) }],
+  ['-1 then NaN', 'a b', -> { rank.call(['a', 0, -1], ['b', 1, nan]) }],
+  ['NaN twice', 'a b', -> { rank.call(['b', 1, nan], ['a', 0, nan]) }],
+  ['NaN and none', 'a b', -> { rank.call(['b', 1, nan], ['a', 0]) }],
+  ['none and NaN', 'a b', -> { rank.call(['b', 1], ['a', 0, nan]) }],
+  ['1, NaN, -1', 'c b a', -> { rank.call(['a', 0, 1], ['b', 1, nan], ['c', 2, -1]) }],
+  ['infinite then 1e308', 'b a', -> { rank.call(['a', 0, inf], ['b', 1, 1e308]) }],
+  ['1e308 then infinite', 'a b', -> { rank.call(['a', 0, 1e308], ['b', 1, inf]) }],
+  ['-1e308 then -infinite', 'b a', -> { rank.call(['a', 0, -1e308], ['b', 1, -inf]) }],
+  ['-infinite then -1e308', 'a b', -> { rank.call(['a', 0, -inf], ['b', 1, -1e308]) }],
+  ['infinite twice', 'a b', -> { rank.call(['b', 1, inf], ['a', 0, inf]) }],
+  ['-infinite twice', 'a b', -> { rank.call(['b', 1, -inf], ['a', 0, -inf]) }],
+  ['infinite then -infinite', 'b a', -> { rank.call(['a', 0, inf], ['b', 1, -inf]) }],
+  ['-infinite then infinite', 'a b', -> { rank.call(['a', 0, -inf], ['b', 1, inf]) }],
+  ['0 then -0', 'a b', -> { rank.call(['b', 1, -0.0], ['a', 0, 0]) }],
+  ['-0 then 0', 'a b', -> { rank.call(['b', 1, 0], ['a', 0, -0.0]) }],
+  ['-0 among fractions', 'd b c a',
+   -> { rank.call(['a', 0, 0.5], ['b', 1, -0.0], ['c', 2, 0], ['d', 3, -0.5]) }],
+  # Ruby's own whole numbers, of any size.
+  ['two that share a double', 'a b', -> { rank.call(['b', 1, 2**53], ['a', 0, 2**53 + 1]) }],
+  ['two that share a double, the other way', 'a b', -> { rank.call(['b', 1, 2**53 + 1], ['a', 0, 2**53]) }],
+  ['past a double, twice', 'a b', -> { rank.call(['b', 1, 10**400], ['a', 0, 10**401]) }],
+  ['past a double, then 1e308', 'b a', -> { rank.call(['a', 0, 10**400], ['b', 1, 1e308]) }],
+  ['below every double, then -1e308', 'b a', -> { rank.call(['a', 0, -1e308], ['b', 1, -10**400]) }],
+  ['96, every third NaN', 'true 250013', -> { long_rank.call(96, 3) }],
+  ['40, every third NaN', 'true 14902', -> { long_rank.call(40, 3) }],
+  ['128, every second NaN', 'true 563670', -> { long_rank.call(128, 2) }],
+  ['200, every fifth NaN', 'true 2007400', -> { long_rank.call(200, 5) }]
+].each do |name, want, run|
+  got = begin
+    run.call
+  rescue StandardError => e
+    "raised #{e.class}: #{e.message}"
+  end
+  FAILURES << "priority: #{name}: got #{got}, want #{want}" unless want == got
+end
+
+# A number is written as JSON.stringify writes it. The corpus cannot state
+# NaN, an infinity or negative zero, and a whole number past 2^53 is ruby's
+# own, so they are tried here.
+refused = lambda do |shape|
+  VoxgigPlugin.resolve_options({ 'ref' => 'r', 'shape' => shape })
+  'no error'
+rescue VoxgigPlugin::PluginError => e
+  e.message
+rescue StandardError => e
+  "raised #{e.class}: #{e.message}"
+end
+
+attempt = lambda do |run|
+  run.call
+rescue StandardError => e
+  "raised #{e.class}: #{e.message}"
+end
+
+tiny = Float::MIN * Float::EPSILON
+[
+  [Float::NAN, 'null'], [Float::INFINITY, 'null'], [-Float::INFINITY, 'null'],
+  [0.0, '0'], [-0.0, '0'], [0, '0'],
+  [9007199254740992.0, '9007199254740992'], [9007199254740994.0, '9007199254740994'],
+  [9223372036854775808.0, '9223372036854776000'], [18446744073709551616.0, '18446744073709552000'],
+  [1e21, '1e+21'], [1e-7, '1e-7'], [tiny, '5e-324'],
+  [Float::MAX, '1.7976931348623157e+308'],
+  [1e20, '100000000000000000000'], [1e300, '1e+300'], [1e-6, '0.000001'],
+  [0.30000000000000004, '0.30000000000000004'], [1.5, '1.5'], [100.0, '100'], [100, '100'],
+  [123456789012345680000.0, '123456789012345680000'], [1e16, '10000000000000000'],
+  [999999999999999900000.0, '999999999999999900000'], [1e22, '1e+22'], [1e23, '1e+23'],
+  [1.5e-10, '1.5e-10'], [4.35, '4.35'], [0.000001234, '0.000001234'], [1.2345e-7, '1.2345e-7'],
+  [3 * tiny, '1.5e-323'], [2.2250738585072014e-308, '2.2250738585072014e-308'],
+  [0.1, '0.1'], [1.0 / 3.0, '0.3333333333333333'], [5e-7, '5e-7'], [12345.678, '12345.678'],
+  # Whole numbers of ruby's own.
+  [9007199254740993, '9007199254740992'], [9007199254740995, '9007199254740996'],
+  [1152921504606846977, '1152921504606847000'], [9223372036854775807, '9223372036854776000'],
+  [18446744073709551615, '18446744073709552000'], [10**21, '1e+21'], [10**400, 'null'],
+  [2**1024 - 2**971, '1.7976931348623157e+308'],
+  [2**1024 - 2**970 - 1, '1.7976931348623157e+308'],
+  [2**1024 - 2**970, 'null']
+].each do |value, text|
+  signed = %w[null 0].include?(text) ? text : "-#{text}"
+  [[value, text], [-value, signed]].each do |given, want|
+    got = attempt.call(-> { VoxgigPlugin.compactjson(given) })
+    FAILURES << "number: #{want} is written as #{got}" unless want == got
+
+    detail = attempt.call(-> { VoxgigPlugin.formaterror('x', 't', { 'match' => given }) })
+    FAILURES << "number: #{want} in a detail: #{detail}" unless "plugin/x: t [match=#{want}]" == detail
+
+    message = refused.call({ 'm' => { '$MERGE' => given } })
+    head = "plugin/plugin_shape_invalid: invalid $MERGE directive at m: #{want} ["
+    FAILURES << "number: #{want} in a message: #{message}" unless message.start_with?(head)
+
+    message = refused.call({ 'm' => { '$MERGE' => { 'deep' => given } } })
+    head = "plugin/plugin_shape_invalid: invalid $MERGE deep at m: #{want} ["
+    FAILURES << "number: #{want} as a depth: #{message}" unless 'no error' == message || message.start_with?(head)
+  end
+end
+
+# A number where text is wanted is joined in as the canonical's `+` joins
+# it, which names NaN and an infinity.
+[
+  [1e21, '1e+21'], [1e-7, '1e-7'], [100.0, '100'], [100, '100'],
+  [0.30000000000000004, '0.30000000000000004'],
+  [123456789012345680000.0, '123456789012345680000'], [1e300, '1e+300'],
+  [tiny, '5e-324'], [-2.5e-7, '-2.5e-7'], [-0.0, '0'],
+  [9007199254740993, '9007199254740992'],
+  [Float::NAN, 'NaN'], [Float::INFINITY, 'Infinity'], [-Float::INFINITY, '-Infinity'],
+  [10**400, 'Infinity'], [-(10**400), '-Infinity']
+].each do |value, want|
+  [
+    ['plugin/plugin_bad_range: invalid range: ', -> { VoxgigPlugin.parse_range(value) }],
+    ['plugin/plugin_bad_range: invalid version: ', -> { VoxgigPlugin.parse_version(value) }],
+    ['plugin/plugin_bad_name: invalid plugin name: ', -> { VoxgigPlugin.format_ref(value, '') }],
+    ['plugin/plugin_bad_tag: invalid plugin tag: ', -> { VoxgigPlugin.format_ref('a', value) }],
+    ['plugin/plugin_definition_name: invalid definition name: ',
+     -> { VoxgigPlugin::Catalog.new.add({ 'name' => value }) }]
+  ].each do |head, run|
+    got = begin
+      run.call
+      'no error'
+    rescue VoxgigPlugin::PluginError => e
+      e.message
+    rescue StandardError => e
+      "raised #{e.class}: #{e.message}"
+    end
+    FAILURES << "number: #{head}#{want} is #{got}" unless head + want == got.split(' [')[0]
+  end
+end
+
+# Numbers inside a value are written, and what is no number is written as
+# it was.
+held = []
+held << { 'again' => held }
+[
+  [[1e300, -1e300, 2.0, 0.5, -0.0, Float::NAN, { 'b' => -0.0, 'a' => [Float::INFINITY, 9007199254740993] }],
+   '[1e+300,-1e+300,2,0.5,0,null,{"b":0,"a":[null,9007199254740992]}]'],
+  [{}, '{}'], [[], '[]'], [{ 'a' => { 'b' => [] } }, '{"a":{"b":[]}}'],
+  [['<a&b>', nil, true, 'é', :sym], '["<a&b>",null,true,"é","sym"]'],
+  [{ 2 => 'x', :k => 'y', nil => 'z' }, '{"2":"x","k":"y","":"z"}'],
+  [held, 'raised JSON::NestingError']
+].each do |value, want|
+  got = begin
+    VoxgigPlugin.formaterror('x', 't', { 'match' => value }).sub('plugin/x: t [match=', '').chomp(']')
+  rescue StandardError => e
+    "raised #{e.class}"
+  end
+  FAILURES << "number: #{want} in a detail is written as #{got}" unless want == got
+end
+
 # ---- report ---------------------------------------------------------
 
 if FAILURES.empty?

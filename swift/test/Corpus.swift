@@ -37,26 +37,31 @@ enum Corpus {
     /// does not name are ignored. `__EXISTS__` asserts presence without pinning
     /// a value; `/re/` matches a string as a regular expression.
     static func matches(_ expect: Value, _ actual: Value?) -> Bool {
-        if expect == .str("__EXISTS__") { return actual != nil && !actual!.isNull }
-        if expect == .str("__UNDEF__") { return actual == nil }
-        if expect == .str("__NULL__") { return actual != nil && actual!.isNull }
+        // The oracle reads the cases and the pairs for itself.
+        var gotNull = false
+        if let present = actual, case .null = present { gotNull = true }
+
+        if case .str(let text) = expect {
+            if text == "__EXISTS__" { return actual != nil && !gotNull }
+            if text == "__UNDEF__" { return actual == nil }
+            if text == "__NULL__" { return actual != nil && gotNull }
+
+            if text.count > 2, text.hasPrefix("/"), text.hasSuffix("/") {
+                guard let present = actual, case .str(let subject) = present else { return false }
+                return Rex.match(String(text.dropFirst().dropLast()), subject)
+            }
+        }
 
         let got = actual ?? .null
-
-        if let pattern = expect.asString, pattern.count > 2,
-           pattern.hasPrefix("/"), pattern.hasSuffix("/") {
-            guard let text = got.asString else { return false }
-            return Rex.match(String(pattern.dropFirst().dropLast()), text)
-        }
 
         if case .list(let want) = expect {
             guard case .list(let g) = got, want.count == g.count else { return false }
             return zip(want, g).allSatisfy { matches($0, $1) }
         }
 
-        if case .map = expect {
-            guard got.isMap else { return false }
-            return expect.keys.allSatisfy { matches(expect.at($0), got.get($0)) }
+        if case .map(let want) = expect {
+            guard case .map(let g) = got else { return false }
+            return want.allSatisfy { key, value in matches(value, g[key]) }
         }
 
         return same(expect, got)

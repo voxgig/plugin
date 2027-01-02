@@ -363,6 +363,12 @@ Fields appear in a fixed order — `host`, `ref`, `name`, `tag`, `point`,
 and rendered as compact JSON so a value containing a space or a bracket
 cannot break a parser.
 
+A number is written as `JSON.stringify` writes it, in every port: the
+fewest digits that read back to the same double, plain from `1e-6` up to
+`1e21` and with an exponent outside that (`1e+21`, `1e-7`), `0` for
+negative zero, and `null` for NaN and an infinity. A finite number in
+the text of a `$MERGE` message is written the same way.
+
 **Compare by code, never by wording.** A port's language is its own
 business; pinning the words would make every translation a corpus
 change. The *format* is what makes a log searchable across twenty
@@ -586,6 +592,10 @@ JSON cannot state `NaN`, so the corpus holds no entry for it. Only a
 host built in code can give one, and each port's own tests hold the
 rule, in the order, in the band the host stamps and in the provider
 pick.
+
+A capability's `priority` (§11.1) is read as a band is. Any number is a
+priority, so `0.5` ranks between `0` and `1`. Text, a boolean, a list, a
+map and `NaN` are no priority, and read as `0`.
 
 Matching is **by ref, or by name across all of that definition's
 instances** (§7) — so `after: "retry"` orders behind every instance of

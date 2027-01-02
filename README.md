@@ -26,7 +26,7 @@ programmatic API over the same normalized model.
 
 **P6 complete — six of six. Every planned port exists.** The design is
 complete and agreed with its first host, the contract is complete (all
-19 corpus sections, 639 entries), and there are **twenty-four
+19 corpus sections, 684 entries), and there are **twenty-four
 implementations**: `typescript/` the canonical, plus `go/`, `python/`,
 `javascript/`, `ruby/`, `php/`, `perl/`, `rust/`, `java/`, `lua/`,
 `csharp/`, `fsharp/`, `elixir/`, `clojure/`, `dart/`, `kotlin/`,
@@ -74,7 +74,7 @@ testing found, not about what was there.
 |---|---|
 | design | complete — [`docs/design/plugin.md`](./docs/design/plugin.md) |
 | agreement with station | [reconciled](https://github.com/voxgig/station/blob/main/docs/design/station-and-plugin.md), and [sequenced](https://github.com/voxgig/station/blob/main/docs/design/station-and-plugin-plan.md) |
-| corpus | **639 entries across all 19 sections** — the contract is complete |
+| corpus | **684 entries across all 19 sections** — the contract is complete |
 | driver contract | [`DOCS.md`](./DOCS.md) §4 |
 | ports | **twenty-four, all passing every section** — `typescript/` (canonical), `go/`, `python/`, `javascript/`, `ruby/`, `php/`, `perl/`, `rust/`, `java/`, `lua/`, `csharp/`, `fsharp/`, `elixir/`, `clojure/`, `dart/`, `kotlin/`, `swift/`, `scala/`, `c/`, `cpp/`, `ocaml/`, `haskell/`, `zig/` and `lean/`. **No port work remains.** Next: P3.1's extraction (unblocked: station's Stages 2–3b merged). |
 

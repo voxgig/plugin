@@ -19,7 +19,7 @@ module V = Value
 (* NaN is no band: it has no place in a sort. *)
 let asband band = if Float.is_nan band then 0.0 else band
 
-let orderband band = if V.is_num band then asband (V.as_num band) else 0.0
+let orderband = V.as_band
 
 let bandof b =
   (* A NUMBER, not a numeric string. `order.band` accepting "1" was a

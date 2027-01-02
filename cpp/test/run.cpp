@@ -441,6 +441,203 @@ static void nanbands(Tally& t) {
   }
 }
 
+/* --- capability: a priority JSON cannot state ------------------------ */
+
+struct PriGiven {
+  std::string ref;
+  int pos;
+  double priority;
+  bool bare = false;
+};
+
+static std::string prirank(const std::vector<PriGiven>& given) {
+  V candidates = vlist(), req = vmap();
+  for (const PriGiven& one : given) {
+    V c = vmap(), provides = vmap();
+    set(provides, "name", vstr("s"));
+    if (!one.bare) set(provides, "priority", vnum(one.priority));
+    set(c, "ref", vstr(one.ref));
+    set(c, "pos", vnum(static_cast<double>(one.pos)));
+    set(c, "provides", provides);
+    push(candidates, c);
+  }
+  set(req, "name", vstr("s"));
+  V ranked = resolvecapability(req, candidates);
+  std::string out;
+  for (size_t i = 0; i < len(ranked); i++) {
+    out += (0 < i ? " " : "") + asstr(get(at(ranked, i), "ref"));
+  }
+  return out;
+}
+
+/* Every step-th priority is NaN, in a list long enough for any sort. The
+ * want is worked out here, NaN as 0 and then by place, and the mark is
+ * the same sum in every port. */
+static std::string prilong(int count, int step) {
+  auto key = [step](int i) { return 0 == i % step ? 0 : (i * 13) % 40 - 20; };
+  std::vector<PriGiven> given;
+  std::vector<int> want;
+  for (int i = 0; i < count; i++) {
+    given.push_back({ "r" + std::to_string(i), i,
+                      0 == i % step ? std::nan("") : static_cast<double>(key(i)) });
+    want.push_back(i);
+  }
+  std::stable_sort(want.begin(), want.end(),
+                   [&key](int a, int b) { return key(a) < key(b); });
+  std::string refs;
+  long mark = 0;
+  for (int place = 0; place < count; place++) {
+    refs += (0 < place ? " " : "") + ("r" + std::to_string(want[place]));
+    mark += static_cast<long>(place + 1) * want[place];
+  }
+  return (prirank(given) == refs ? "true " : "false ") + std::to_string(mark);
+}
+
+/* The corpus holds none of these. */
+static void priorities(Tally& t) {
+  const double nan = std::nan("");
+  const double inf = HUGE_VAL;
+
+  const std::vector<std::vector<std::string>> cases = {
+    { "NaN then -1", "b a", prirank({ { "a", 0, nan }, { "b", 1, -1 } }) },
+    { "NaN then 1", "a b", prirank({ { "a", 0, nan }, { "b", 1, 1 } }) },
+    { "1 then NaN", "b a", prirank({ { "a", 0, 1 }, { "b", 1, nan } }) },
+    { "-1 then NaN", "a b", prirank({ { "a", 0, -1 }, { "b", 1, nan } }) },
+    { "NaN twice", "a b", prirank({ { "b", 1, nan }, { "a", 0, nan } }) },
+    { "NaN and none", "a b", prirank({ { "b", 1, nan }, { "a", 0, 0, true } }) },
+    { "none and NaN", "a b", prirank({ { "b", 1, 0, true }, { "a", 0, nan } }) },
+    { "1, NaN, -1", "c b a", prirank({ { "a", 0, 1 }, { "b", 1, nan }, { "c", 2, -1 } }) },
+    { "infinite then 1e308", "b a", prirank({ { "a", 0, inf }, { "b", 1, 1e308 } }) },
+    { "1e308 then infinite", "a b", prirank({ { "a", 0, 1e308 }, { "b", 1, inf } }) },
+    { "-1e308 then -infinite", "b a", prirank({ { "a", 0, -1e308 }, { "b", 1, -inf } }) },
+    { "-infinite then -1e308", "a b", prirank({ { "a", 0, -inf }, { "b", 1, -1e308 } }) },
+    { "infinite twice", "a b", prirank({ { "b", 1, inf }, { "a", 0, inf } }) },
+    { "-infinite twice", "a b", prirank({ { "b", 1, -inf }, { "a", 0, -inf } }) },
+    { "infinite then -infinite", "b a", prirank({ { "a", 0, inf }, { "b", 1, -inf } }) },
+    { "-infinite then infinite", "a b", prirank({ { "a", 0, -inf }, { "b", 1, inf } }) },
+    { "0 then -0", "a b", prirank({ { "b", 1, -0.0 }, { "a", 0, 0 } }) },
+    { "-0 then 0", "a b", prirank({ { "b", 1, 0 }, { "a", 0, -0.0 } }) },
+    { "-0 among fractions", "d b c a",
+      prirank({ { "a", 0, 0.5 }, { "b", 1, -0.0 }, { "c", 2, 0 }, { "d", 3, -0.5 } }) },
+    { "96, every third NaN", "true 250013", prilong(96, 3) },
+    { "40, every third NaN", "true 14902", prilong(40, 3) },
+    { "128, every second NaN", "true 563670", prilong(128, 2) },
+    { "200, every fifth NaN", "true 2007400", prilong(200, 5) },
+  };
+  for (const std::vector<std::string>& c : cases) {
+    if (c[1] == c[2]) continue;
+    t.failures++;
+    std::cout << "priority: " << c[0] << ": got " << c[2] << ", want " << c[1] << "\n";
+  }
+}
+
+/* --- a number in a message ------------------------------------------- */
+
+/* The corpus cannot state NaN, an infinity or negative zero. Each of
+ * these is tried with its sign turned too. */
+static const std::vector<Number> SHOWN = {
+  { NAN, "null" },
+  { INFINITY, "null" },
+  { 0, "0" },
+  { 9007199254740992.0, "9007199254740992" },
+  { 9007199254740994.0, "9007199254740994" },
+  { 9223372036854775808.0, "9223372036854776000" },
+  { 18446744073709551616.0, "18446744073709552000" },
+  { 1e21, "1e+21" },
+  { 1e-7, "1e-7" },
+  { 5e-324, "5e-324" },
+  { 1.7976931348623157e308, "1.7976931348623157e+308" },
+  { 1e20, "100000000000000000000" },
+  { 1e300, "1e+300" },
+  { 1e-6, "0.000001" },
+  { 0.30000000000000004, "0.30000000000000004" },
+  { 1.5, "1.5" },
+  { 100, "100" },
+  { 123456789012345680000.0, "123456789012345680000" },
+  { 1e16, "10000000000000000" },
+  { 999999999999999900000.0, "999999999999999900000" },
+  { 1e22, "1e+22" },
+  { 1e23, "1e+23" },
+  { 1.5e-10, "1.5e-10" },
+  { 4.35, "4.35" },
+  { 0.000001234, "0.000001234" },
+  { 1.2345e-7, "1.2345e-7" },
+  { 1.5e-323, "1.5e-323" },
+  { 2.2250738585072014e-308, "2.2250738585072014e-308" },
+  { 0.1, "0.1" },
+  { 1.0 / 3.0, "0.3333333333333333" },
+  { 5e-7, "5e-7" },
+  { 12345.678, "12345.678" },
+};
+
+/* The message resolveoptions refuses a $MERGE directive with. */
+static std::string unmerged(const V& directive) {
+  V merge = vmap(), shape = vmap(), input = vmap();
+  set(merge, "$MERGE", directive);
+  set(shape, "m", merge);
+  set(input, "ref", vstr("r"));
+  set(input, "shape", shape);
+  try {
+    resolveoptions(input);
+    return "no error";
+  }
+  catch (const PluginError& raised) {
+    return raised.message;
+  }
+  catch (const std::exception& other) {
+    return std::string("raised ") + other.what();
+  }
+}
+
+static void shown(Tally& t, const V& given, const std::string& want) {
+  std::string got = json(given);
+  if (want != got) {
+    t.failures++;
+    std::cout << "number: " << want << " is written as " << got << "\n";
+  }
+  got = formaterror("x", "t", details1("match", given));
+  if ("plugin/x: t [match=" + want + "]" != got) {
+    t.failures++;
+    std::cout << "number: " << want << " in a detail: " << got << "\n";
+  }
+  got = unmerged(given);
+  if (0 != got.rfind("plugin/plugin_shape_invalid: invalid $MERGE directive at m: " + want + " [", 0)) {
+    t.failures++;
+    std::cout << "number: " << want << " in a message: " << got << "\n";
+  }
+}
+
+static void shownnumber(Tally& t, double given, const std::string& want) {
+  V deep = vmap();
+  shown(t, vnum(given), want);
+  set(deep, "deep", vnum(given));
+  std::string got = unmerged(deep);
+  if ("no error" != got &&
+      0 != got.rfind("plugin/plugin_shape_invalid: invalid $MERGE deep at m: " + want + " [", 0)) {
+    t.failures++;
+    std::cout << "number: " << want << " as a depth: " << got << "\n";
+  }
+}
+
+static void shownnumbers(Tally& t) {
+  for (const Number& one : SHOWN) {
+    bool bare = "null" == one.second || "0" == one.second;
+    shownnumber(t, one.first, one.second);
+    shownnumber(t, -one.first, bare ? one.second : "-" + one.second);
+  }
+
+  V inside = vlist(), held = vmap(), deeper = vlist();
+  for (double part : { 1e300, -1e300, 2.0, 0.5, -0.0, static_cast<double>(NAN) }) {
+    push(inside, vnum(part));
+  }
+  push(deeper, vnum(INFINITY));
+  push(deeper, vnum(9007199254740992.0));
+  set(held, "b", vnum(-0.0));
+  set(held, "a", deeper);
+  push(inside, held);
+  shown(t, inside, "[1e+300,-1e+300,2,0.5,0,null,{\"a\":[null,9007199254740992],\"b\":0}]");
+}
+
 int main() {
   Tally t;
 
@@ -464,6 +661,8 @@ int main() {
   coverage(t);
   numbers(t);
   nanbands(t);
+  priorities(t);
+  shownnumbers(t);
 
   if (0 == t.entries) {
     std::cout << "cpp: no corpus entries ran\n";

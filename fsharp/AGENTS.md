@@ -71,6 +71,7 @@ answer for each, and a case for it in `test/Own.fs`:
 - `requires` or `optional` as one item is a list of that item, and an item
   without a name is never met.
 - `match: null` asks for nothing.
+- `version: null` states no version.
 - An environment value gives way to a longer path, whatever it is.
 
 `Unmet` is computed when it is read, so it is right after a provider went

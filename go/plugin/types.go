@@ -1,7 +1,6 @@
 package plugin
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
 )
@@ -114,13 +113,11 @@ var DetailOrder = []string{
 // WITHOUT Go's default HTML escaping, which would turn `<` into `<`
 // and break message parity against every other port.
 func compactjson(v any) string {
-	var buf bytes.Buffer
-	enc := json.NewEncoder(&buf)
-	enc.SetEscapeHTML(false)
-	if err := enc.Encode(v); nil != err {
+	text, err := marshal(v)
+	if nil != err {
 		return fmt.Sprintf("%v", v)
 	}
-	return string(bytes.TrimRight(buf.Bytes(), "\n"))
+	return string(text)
 }
 
 // FormatError renders `plugin/<code>: <text> [<key>=<value> …]`.

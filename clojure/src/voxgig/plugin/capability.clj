@@ -57,7 +57,8 @@
         version (t/get prov "version")]
     [(if (nil? version) 1 0)
      (if (nil? version) [0 0 0] (mapv - (v/version-parts version)))
-     (or (t/get prov "priority") 0)
+     ;; Read as a band is: what is no number is none given.
+     (t/band-of (t/get prov "priority"))
      (or (t/get cand "pos") 0)]))
 
 (defn resolve-capability

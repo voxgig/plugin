@@ -14,7 +14,7 @@ already be collapsed.
 the shape.
 """
 
-from .types import fail
+from .types import fail, isnumber, numbertext
 from .ref import canon_ref, parse_ref
 
 
@@ -289,6 +289,12 @@ def deepto(base, over, n):
 MERGE_WORDS = ['replace', 'append']
 
 
+def shown(value):
+    """A number as the canonical writes it, and any other value as Python
+    writes it."""
+    return numbertext(value) if isnumber(value) else str(value)
+
+
 def check_shape(shape):
     if not ismap(shape):
         return
@@ -310,11 +316,11 @@ def check_shape(shape):
             # true}` would pass an int check and be read as depth 1.
             if (not isinstance(n, int)) or isinstance(n, bool) or n < 1:
                 fail('plugin_shape_invalid',
-                     'invalid $MERGE deep at ' + key + ': ' + str(n),
+                     'invalid $MERGE deep at ' + key + ': ' + shown(n),
                      {'key': key, 'directive': directive})
             continue
         fail('plugin_shape_invalid',
-             'invalid $MERGE directive at ' + key + ': ' + str(directive),
+             'invalid $MERGE directive at ' + key + ': ' + shown(directive),
              {'key': key, 'directive': directive})
 
 

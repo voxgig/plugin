@@ -30,7 +30,7 @@ defmodule Run do
         run_section(spec, name, subjects, failures, entries)
       end)
 
-    failures = failures ++ coverage(spec, entries) ++ native() ++ surrogates() ++ pastrange() ++ pastbands()
+    failures = failures ++ coverage(spec, entries) ++ native() ++ surrogates() ++ pastrange() ++ pastbands() ++ nearest() ++ priorities() ++ numbers_written()
     report(failures, entries, length(sections()))
   end
 
@@ -257,6 +257,203 @@ defmodule Run do
     |> add("A" != pick.(-vast, -huge), "past bands: -10^401 and -10^400 pick #{inspect(pick.(-vast, -huge))}")
     |> add("A" != pick.(past, huge), "past bands: 2^1024 and 10^400 pick #{inspect(pick.(past, huge))}")
     |> add("A" != pick.(huge, 1.7976931348623157e308), "past bands: 10^400 does not win over the greatest double")
+  end
+
+  # A whole number a host gives is read as the double nearest it, half to
+  # even. The oracle rounds with integers and lays the double out in bits.
+  defp nearest do
+    picked = [
+      Integer.pow(2, 64) + Integer.pow(2, 53) + Integer.pow(2, 11) + 1,
+      Integer.pow(2, 64) + Integer.pow(2, 11) + 1,
+      Integer.pow(2, 64) + Integer.pow(2, 63) + Integer.pow(2, 11) + 1,
+      Integer.pow(2, 117) + Integer.pow(2, 64) + 1,
+      Integer.pow(2, 63) + Integer.pow(2, 10) + 1,
+      Integer.pow(2, 54) + 3,
+      Integer.pow(2, 53) + 1,
+      Integer.pow(2, 53) + 3,
+      Integer.pow(2, 1024) - Integer.pow(2, 970) - 1
+    ]
+
+    spread =
+      for bits <- 54..1023, step <- [-1, 0, 1] do
+        shift = bits - 53
+        head = Integer.pow(2, 52) + rem(bits * 2_654_435_761, Integer.pow(2, 52))
+        head * Integer.pow(2, shift) + Integer.pow(2, shift - 1) + step
+      end
+
+    wrong =
+      Enum.filter(picked ++ spread, fn n ->
+        double = rounded(n)
+        not (tied(n, double) and tied(-n, -double))
+      end)
+
+    # Halfway to 2^1024 rounds to it, which is past every double.
+    edge = Integer.pow(2, 1024) - Integer.pow(2, 970)
+
+    []
+    |> add([] != wrong,
+      "nearest: #{length(wrong)} whole numbers are not read as the double nearest, the first #{inspect(List.first(wrong))}")
+    |> add(not (tied(edge, Integer.pow(2, 1024)) and tied(-edge, -Integer.pow(2, 1024))),
+      "nearest: the whole number halfway to 2^1024 is not read as one past every double")
+  end
+
+  defp tied(first, second) do
+    bands = fn a, b ->
+      Plugin.resolve_order([
+        %{ref: "a", pos: 0, order: %{"band" => a}},
+        %{ref: "b", pos: 1, order: %{"band" => b}}
+      ])
+    end
+
+    ["a", "b"] == bands.(first, second) and ["a", "b"] == bands.(second, first)
+  end
+
+  defp rounded(n) do
+    shift = length(Integer.digits(n, 2)) - 53
+    unit = Integer.pow(2, shift)
+    head = div(n, unit)
+    rest = rem(n, unit)
+    half = div(unit, 2)
+    up = rest > half or (rest == half and 1 == rem(head, 2))
+    kept = if up, do: head + 1, else: head
+    carried = kept == Integer.pow(2, 53)
+    fraction = if carried, do: 0, else: kept - Integer.pow(2, 52)
+    exponent = shift + 52 + 1023 + if(carried, do: 1, else: 0)
+    <<double::float>> = <<0::1, exponent::11, fraction::52>>
+    double
+  end
+
+  # A number is written as `JSON.stringify` writes it. The corpus cannot
+  # state negative zero, and the port's reader gives no whole number past
+  # 2^53, so both are tried here. No BEAM float is NaN or infinite: a whole
+  # number past every double stands for an infinite one.
+  defp numbers_written do
+    tiny = 5.0e-324
+    top = Integer.pow(2, 1024)
+
+    cases = [
+      {0.0, "0"}, {-0.0, "0"}, {0, "0"},
+      {9_007_199_254_740_992.0, "9007199254740992"}, {9_007_199_254_740_994.0, "9007199254740994"},
+      {9_223_372_036_854_775_808.0, "9223372036854776000"},
+      {18_446_744_073_709_551_616.0, "18446744073709552000"},
+      {1.0e21, "1e+21"}, {1.0e-7, "1e-7"}, {tiny, "5e-324"},
+      {1.7976931348623157e308, "1.7976931348623157e+308"},
+      {1.0e20, "100000000000000000000"}, {1.0e300, "1e+300"}, {1.0e-6, "0.000001"},
+      {0.30000000000000004, "0.30000000000000004"}, {1.5, "1.5"}, {100.0, "100"}, {100, "100"},
+      {123_456_789_012_345_680_000.0, "123456789012345680000"}, {1.0e16, "10000000000000000"},
+      {999_999_999_999_999_900_000.0, "999999999999999900000"}, {1.0e22, "1e+22"}, {1.0e23, "1e+23"},
+      {1.5e-10, "1.5e-10"}, {4.35, "4.35"}, {0.000001234, "0.000001234"}, {1.2345e-7, "1.2345e-7"},
+      {3 * tiny, "1.5e-323"}, {2.2250738585072014e-308, "2.2250738585072014e-308"},
+      {0.1, "0.1"}, {1.0 / 3.0, "0.3333333333333333"}, {5.0e-7, "5e-7"}, {12345.678, "12345.678"},
+      # Whole numbers of elixir's own.
+      {9_007_199_254_740_993, "9007199254740992"}, {9_007_199_254_740_995, "9007199254740996"},
+      {1_152_921_504_606_846_977, "1152921504606847000"},
+      {9_223_372_036_854_775_807, "9223372036854776000"},
+      {18_446_744_073_709_551_615, "18446744073709552000"},
+      {18_455_751_272_964_294_657, "18455751272964297000"},
+      {Integer.pow(10, 21), "1e+21"}, {Integer.pow(10, 400), "null"},
+      {top - Integer.pow(2, 971), "1.7976931348623157e+308"},
+      {top - Integer.pow(2, 970) - 1, "1.7976931348623157e+308"},
+      {top - Integer.pow(2, 970), "null"}, {top, "null"}
+    ]
+
+    signed = fn text -> if text in ["null", "0"], do: text, else: "-" <> text end
+
+    pairs =
+      for {value, text} <- cases, {given, want} <- [{value, text}, {-value, signed.(text)}] do
+        got =
+          try do
+            Types.encode(given)
+          rescue
+            error -> "raised " <> inspect(error)
+          end
+
+        message = refused(given)
+        head = "plugin/plugin_shape_invalid: invalid $MERGE directive at m: " <> want <> " ["
+
+        [
+          if(want != got, do: "number: #{want} is written as #{got}"),
+          if(not String.starts_with?(message, head), do: "number: #{want} in a message: #{message}")
+        ]
+      end
+
+    inside = Types.encode([1.0e300, -1.0e300, 2.0, 0.5, -0.0, %{"b" => -0.0, "a" => [9_007_199_254_740_993]}])
+    want = "[1e+300,-1e+300,2,0.5,0,{\"a\":[9007199254740992],\"b\":0}]"
+    nested = if want != inside, do: ["number: #{want} is written as #{inside}"], else: []
+
+    Enum.reject(List.flatten(pairs), &is_nil/1) ++ nested
+  end
+
+  defp refused(value) do
+    Plugin.resolve_options(%{"ref" => "r", "shape" => %{"m" => %{"$MERGE" => value}}})
+    "no error"
+  rescue
+    error in Voxgig.Plugin.Error -> error.message
+    error -> "raised " <> inspect(error)
+  end
+
+  # A priority JSON cannot state, so the corpus holds none of these. No
+  # BEAM float is NaN or infinite, so an atom stands where another port
+  # has a NaN: it is no number either, and reads as 0.
+  defp priorities do
+    huge = Integer.pow(10, 400)
+    vast = Integer.pow(10, 401)
+    whole = 9_007_199_254_740_992
+
+    cases = [
+      {"an atom then -1", "b a", [{"a", 0, :nan}, {"b", 1, -1}]},
+      {"an atom then 1", "a b", [{"a", 0, :nan}, {"b", 1, 1}]},
+      {"1 then an atom", "b a", [{"a", 0, 1}, {"b", 1, :nan}]},
+      {"an atom twice", "a b", [{"b", 1, :nan}, {"a", 0, :high}]},
+      {"an atom and none", "a b", [{"b", 1, :nan}, {"a", 0}]},
+      {"1, an atom, -1", "c b a", [{"a", 0, 1}, {"b", 1, :nan}, {"c", 2, -1}]},
+      {"a tuple among fractions", "d b c a", [{"a", 0, 0.5}, {"b", 1, {5}}, {"c", 2, 0}, {"d", 3, -0.5}]},
+      {"0 then -0", "a b", [{"b", 1, -0.0}, {"a", 0, 0}]},
+      {"-0 then 0", "a b", [{"b", 1, 0}, {"a", 0, -0.0}]},
+      {"-0 among fractions", "d b c a", [{"a", 0, 0.5}, {"b", 1, -0.0}, {"c", 2, 0}, {"d", 3, -0.5}]},
+      {"two that share a double", "a b", [{"b", 1, whole}, {"a", 0, whole + 1}]},
+      {"two that share a double, the other way", "a b", [{"b", 1, whole + 1}, {"a", 0, whole}]},
+      {"past a double, twice", "a b", [{"b", 1, huge}, {"a", 0, vast}]},
+      {"below every double, twice", "a b", [{"b", 1, -vast}, {"a", 0, -huge}]},
+      {"past a double, then the greatest", "b a", [{"a", 0, huge}, {"b", 1, 1.7976931348623157e308}]},
+      {"the least double, then below every one", "b a", [{"a", 0, -1.7976931348623157e308}, {"b", 1, -huge}]}
+    ]
+
+    longs = [{96, 3, 250_013}, {40, 3, 14_902}, {128, 2, 563_670}, {200, 5, 2_007_400}]
+
+    pairs =
+      for {name, want, given} <- cases, got = ranked(given), want != got do
+        "priority: #{name}: got #{got}, want #{want}"
+      end
+
+    lists =
+      for {count, step, mark} <- longs, got = longrank(count, step), {true, mark} != got do
+        "priority: #{count}, none at every #{step}: got #{inspect(got)}, want #{inspect({true, mark})}"
+      end
+
+    pairs ++ lists
+  end
+
+  defp ranked(given) do
+    candidates =
+      Enum.map(given, fn
+        {ref, pos} -> %{"ref" => ref, "pos" => pos, "provides" => %{"name" => "s"}}
+        {ref, pos, priority} -> %{"ref" => ref, "pos" => pos, "provides" => %{"name" => "s", "priority" => priority}}
+      end)
+
+    Capability.resolve_capability(%{"name" => "s"}, candidates) |> Enum.map_join(" ", & &1["ref"])
+  rescue
+    error -> "raised #{inspect(error)}"
+  end
+
+  # The want is worked out here, what is no number as 0 and then by place,
+  # and the mark is the same sum in every port.
+  defp longrank(count, step) do
+    keys = for i <- 0..(count - 1), do: {if(0 == rem(i, step), do: 0, else: rem(i * 13, 40) - 20), i}
+    given = for {key, i} <- keys, do: {"r#{i}", i, if(0 == rem(i, step), do: :nan, else: key)}
+    want = keys |> Enum.sort() |> Enum.map(&elem(&1, 1))
+    mark = want |> Enum.with_index(1) |> Enum.map(fn {pos, place} -> place * pos end) |> Enum.sum()
+    {ranked(given) == Enum.map_join(want, " ", &"r#{&1}"), mark}
   end
 
   defp add(list, true, message), do: list ++ [message]

@@ -366,6 +366,225 @@ fn nanBands(tally: *corpus.Tally) void {
     }
 }
 
+// --- capability: a priority JSON cannot state ---------------------------
+
+const PriGiven = struct { ref: []const u8, pos: usize, priority: f64 = 0, bare: bool = false };
+
+fn priRank(given: []const PriGiven) []const *v.Value {
+    const candidates = v.vlist();
+    for (given) |one| {
+        const c = v.vmap();
+        const provides = v.vmap();
+        v.set(provides, "name", v.vstr("s"));
+        if (!one.bare) v.set(provides, "priority", v.vnum(one.priority));
+        v.set(c, "ref", v.vstr(one.ref));
+        v.set(c, "pos", v.vnum(@floatFromInt(one.pos)));
+        v.set(c, "provides", provides);
+        v.push(candidates, c);
+    }
+    const req = v.vmap();
+    v.set(req, "name", v.vstr("s"));
+    return v.items(cap.resolvecapability(req, candidates));
+}
+
+fn priJoined(given: []const PriGiven) []const u8 {
+    var out: []const u8 = "";
+    for (priRank(given), 0..) |item, i| {
+        const one = v.asStr(v.get(item, "ref"));
+        out = if (i == 0) one else v.print("{s} {s}", .{ out, one });
+    }
+    return out;
+}
+
+fn priKey(i: usize, step: usize) i64 {
+    const spread: i64 = @intCast((i * 13) % 40);
+    return if (i % step == 0) 0 else spread - 20;
+}
+
+/// Every step-th priority is NaN, in a list long enough for any sort.
+/// The want is worked out here, NaN as 0 and then by place, and the mark
+/// is the same sum in every port.
+fn priLong(count: usize, step: usize) []const u8 {
+    const given = v.arena().alloc(PriGiven, count) catch @panic("oom");
+    const want = v.arena().alloc(usize, count) catch @panic("oom");
+    for (given, 0..) |*one, i| {
+        const key: f64 = @floatFromInt(priKey(i, step));
+        one.* = .{
+            .ref = v.print("r{d}", .{i}),
+            .pos = i,
+            .priority = if (i % step == 0) std.math.nan(f64) else key,
+        };
+        want[i] = i;
+    }
+    var next: usize = 1;
+    while (next < count) : (next += 1) {
+        const one = want[next];
+        var at = next;
+        while (at > 0 and priKey(want[at - 1], step) > priKey(one, step)) : (at -= 1) {
+            want[at] = want[at - 1];
+        }
+        want[at] = one;
+    }
+    const ranked = priRank(given);
+    var same = ranked.len == count;
+    var mark: usize = 0;
+    for (want, 0..) |pos, place| {
+        if (same and !std.mem.eql(u8, given[pos].ref, v.asStr(v.get(ranked[place], "ref")))) same = false;
+        mark += (place + 1) * pos;
+    }
+    return v.print("{s} {d}", .{ if (same) "true" else "false", mark });
+}
+
+/// The corpus holds none of these.
+fn priorities(tally: *corpus.Tally) void {
+    const nan = std.math.nan(f64);
+    const inf = std.math.inf(f64);
+    const minus: f64 = @bitCast(@as(u64, 1) << 63);
+
+    const cases = [_][3][]const u8{
+        .{ "a zero with its sign set", "true", if (std.math.signbit(minus) and minus == 0) "true" else "false" },
+        .{ "NaN then -1", "b a", priJoined(&.{ .{ .ref = "a", .pos = 0, .priority = nan }, .{ .ref = "b", .pos = 1, .priority = -1 } }) },
+        .{ "NaN then 1", "a b", priJoined(&.{ .{ .ref = "a", .pos = 0, .priority = nan }, .{ .ref = "b", .pos = 1, .priority = 1 } }) },
+        .{ "1 then NaN", "b a", priJoined(&.{ .{ .ref = "a", .pos = 0, .priority = 1 }, .{ .ref = "b", .pos = 1, .priority = nan } }) },
+        .{ "-1 then NaN", "a b", priJoined(&.{ .{ .ref = "a", .pos = 0, .priority = -1 }, .{ .ref = "b", .pos = 1, .priority = nan } }) },
+        .{ "NaN twice", "a b", priJoined(&.{ .{ .ref = "b", .pos = 1, .priority = nan }, .{ .ref = "a", .pos = 0, .priority = nan } }) },
+        .{ "NaN and none", "a b", priJoined(&.{ .{ .ref = "b", .pos = 1, .priority = nan }, .{ .ref = "a", .pos = 0, .bare = true } }) },
+        .{ "none and NaN", "a b", priJoined(&.{ .{ .ref = "b", .pos = 1, .bare = true }, .{ .ref = "a", .pos = 0, .priority = nan } }) },
+        .{ "1, NaN, -1", "c b a", priJoined(&.{ .{ .ref = "a", .pos = 0, .priority = 1 }, .{ .ref = "b", .pos = 1, .priority = nan }, .{ .ref = "c", .pos = 2, .priority = -1 } }) },
+        .{ "infinite then 1e308", "b a", priJoined(&.{ .{ .ref = "a", .pos = 0, .priority = inf }, .{ .ref = "b", .pos = 1, .priority = 1e308 } }) },
+        .{ "1e308 then infinite", "a b", priJoined(&.{ .{ .ref = "a", .pos = 0, .priority = 1e308 }, .{ .ref = "b", .pos = 1, .priority = inf } }) },
+        .{ "-1e308 then -infinite", "b a", priJoined(&.{ .{ .ref = "a", .pos = 0, .priority = -1e308 }, .{ .ref = "b", .pos = 1, .priority = -inf } }) },
+        .{ "-infinite then -1e308", "a b", priJoined(&.{ .{ .ref = "a", .pos = 0, .priority = -inf }, .{ .ref = "b", .pos = 1, .priority = -1e308 } }) },
+        .{ "infinite twice", "a b", priJoined(&.{ .{ .ref = "b", .pos = 1, .priority = inf }, .{ .ref = "a", .pos = 0, .priority = inf } }) },
+        .{ "-infinite twice", "a b", priJoined(&.{ .{ .ref = "b", .pos = 1, .priority = -inf }, .{ .ref = "a", .pos = 0, .priority = -inf } }) },
+        .{ "infinite then -infinite", "b a", priJoined(&.{ .{ .ref = "a", .pos = 0, .priority = inf }, .{ .ref = "b", .pos = 1, .priority = -inf } }) },
+        .{ "-infinite then infinite", "a b", priJoined(&.{ .{ .ref = "a", .pos = 0, .priority = -inf }, .{ .ref = "b", .pos = 1, .priority = inf } }) },
+        .{ "0 then -0", "a b", priJoined(&.{ .{ .ref = "b", .pos = 1, .priority = minus }, .{ .ref = "a", .pos = 0, .priority = 0 } }) },
+        .{ "-0 then 0", "a b", priJoined(&.{ .{ .ref = "b", .pos = 1, .priority = 0 }, .{ .ref = "a", .pos = 0, .priority = minus } }) },
+        .{ "-0 among fractions", "d b c a", priJoined(&.{ .{ .ref = "a", .pos = 0, .priority = 0.5 }, .{ .ref = "b", .pos = 1, .priority = minus }, .{ .ref = "c", .pos = 2, .priority = 0 }, .{ .ref = "d", .pos = 3, .priority = -0.5 } }) },
+        .{ "96, every third NaN", "true 250013", priLong(96, 3) },
+        .{ "40, every third NaN", "true 14902", priLong(40, 3) },
+        .{ "128, every second NaN", "true 563670", priLong(128, 2) },
+        .{ "200, every fifth NaN", "true 2007400", priLong(200, 5) },
+    };
+
+    for (cases) |case| {
+        if (std.mem.eql(u8, case[1], case[2])) continue;
+        tally.failures += 1;
+        say("priority: {s}: got {s}, want {s}\n", .{ case[0], case[2], case[1] });
+    }
+}
+
+// --- a number, as it is written -----------------------------------------
+
+fn numRefused(directive: *v.Value) []const u8 {
+    const m = v.vmap();
+    v.set(m, "$MERGE", directive);
+    const shape = v.vmap();
+    v.set(shape, "m", m);
+    const input = v.vmap();
+    v.set(input, "ref", v.vstr("r"));
+    v.set(input, "shape", shape);
+    _ = cfg.resolveoptions(input) catch return t.take().message;
+    return "no error";
+}
+
+fn numWritten(tally: *corpus.Tally, given: *v.Value, want: []const u8) void {
+    const got = v.json(given);
+    if (!std.mem.eql(u8, want, got)) {
+        tally.failures += 1;
+        say("number: {s} is written as {s}\n", .{ want, got });
+    }
+    const details = v.vmap();
+    v.set(details, "match", given);
+    const detail = t.formatError("x", "t", details);
+    if (!std.mem.eql(u8, v.print("plugin/x: t [match={s}]", .{want}), detail)) {
+        tally.failures += 1;
+        say("number: {s} in a detail: {s}\n", .{ want, detail });
+    }
+    const message = numRefused(given);
+    const head = v.print("plugin/plugin_shape_invalid: invalid $MERGE directive at m: {s} [", .{want});
+    if (!std.mem.startsWith(u8, message, head)) {
+        tally.failures += 1;
+        say("number: {s} in a message: {s}\n", .{ want, message });
+    }
+}
+
+fn numCheck(tally: *corpus.Tally, given: f64, want: []const u8) void {
+    numWritten(tally, v.vnum(given), want);
+    const deep = v.vmap();
+    v.set(deep, "deep", v.vnum(given));
+    const message = numRefused(deep);
+    const head = v.print("plugin/plugin_shape_invalid: invalid $MERGE deep at m: {s} [", .{want});
+    if (!std.mem.eql(u8, "no error", message) and !std.mem.startsWith(u8, message, head)) {
+        tally.failures += 1;
+        say("number: {s} as a depth: {s}\n", .{ want, message });
+    }
+}
+
+const NumCase = struct { n: f64, want: []const u8 };
+
+/// A number is written as `JSON.stringify` writes it. The corpus cannot
+/// state NaN, an infinity or negative zero, so they are tried here.
+fn numbers(tally: *corpus.Tally) void {
+    const nan = std.math.nan(f64);
+    const inf = std.math.inf(f64);
+    const minus: f64 = @bitCast(@as(u64, 1) << 63);
+    const tiny: f64 = @bitCast(@as(u64, 1));
+
+    const cases = [_]NumCase{
+        .{ .n = nan, .want = "null" },
+        .{ .n = inf, .want = "null" },
+        .{ .n = 0, .want = "0" },
+        .{ .n = minus, .want = "0" },
+        .{ .n = 9007199254740992.0, .want = "9007199254740992" },
+        .{ .n = 9007199254740994.0, .want = "9007199254740994" },
+        .{ .n = 9223372036854775808.0, .want = "9223372036854776000" },
+        .{ .n = 18446744073709551616.0, .want = "18446744073709552000" },
+        .{ .n = 1e21, .want = "1e+21" },
+        .{ .n = 1e-7, .want = "1e-7" },
+        .{ .n = tiny, .want = "5e-324" },
+        .{ .n = 1.7976931348623157e308, .want = "1.7976931348623157e+308" },
+        .{ .n = 1e20, .want = "100000000000000000000" },
+        .{ .n = 1e300, .want = "1e+300" },
+        .{ .n = 1e-6, .want = "0.000001" },
+        .{ .n = 0.30000000000000004, .want = "0.30000000000000004" },
+        .{ .n = 1.5, .want = "1.5" },
+        .{ .n = 100, .want = "100" },
+        .{ .n = 123456789012345680000.0, .want = "123456789012345680000" },
+        .{ .n = 1e16, .want = "10000000000000000" },
+        .{ .n = 999999999999999900000.0, .want = "999999999999999900000" },
+        .{ .n = 1e22, .want = "1e+22" },
+        .{ .n = 1e23, .want = "1e+23" },
+        .{ .n = 1.5e-10, .want = "1.5e-10" },
+        .{ .n = 4.35, .want = "4.35" },
+        .{ .n = 0.000001234, .want = "0.000001234" },
+        .{ .n = 1.2345e-7, .want = "1.2345e-7" },
+        .{ .n = 3 * tiny, .want = "1.5e-323" },
+        .{ .n = 2.2250738585072014e-308, .want = "2.2250738585072014e-308" },
+        .{ .n = 0.1, .want = "0.1" },
+        .{ .n = 1.0 / 3.0, .want = "0.3333333333333333" },
+        .{ .n = 5e-7, .want = "5e-7" },
+        .{ .n = 12345.678, .want = "12345.678" },
+    };
+    for (cases) |case| {
+        const bare = std.mem.eql(u8, "null", case.want) or std.mem.eql(u8, "0", case.want);
+        numCheck(tally, case.n, case.want);
+        numCheck(tally, -case.n, if (bare) case.want else v.print("-{s}", .{case.want}));
+    }
+
+    const inside = v.vlist();
+    for ([_]f64{ 1e300, -1e300, 2, 0.5, minus, nan }) |n| v.push(inside, v.vnum(n));
+    const deeper = v.vlist();
+    v.push(deeper, v.vnum(inf));
+    v.push(deeper, v.vnum(9007199254740992.0));
+    const held = v.vmap();
+    v.set(held, "b", v.vnum(minus));
+    v.set(held, "a", deeper);
+    v.push(inside, held);
+    numWritten(tally, inside, "[1e+300,-1e+300,2,0.5,0,null,{\"a\":[null,9007199254740992],\"b\":0}]");
+}
+
 fn run() void {
     var tally = corpus.Tally{};
 
@@ -382,6 +601,8 @@ fn run() void {
 
     coverage(&tally);
     nanBands(&tally);
+    priorities(&tally);
+    numbers(&tally);
 
     if (tally.entries == 0) {
         say("zig: no corpus entries ran\n", .{});

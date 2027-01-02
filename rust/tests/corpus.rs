@@ -442,3 +442,94 @@ fn a_band_of_nan_is_no_band() {
     }
     assert!(failures.is_empty(), "\n{}", failures.join("\n"));
 }
+
+fn rank(given: &[(&str, usize, Option<f64>)]) -> String {
+    let candidates: Vec<Value> = given
+        .iter()
+        .map(|(eref, pos, priority)| {
+            let mut provides = vec![("name", Value::str("s"))];
+            if let Some(n) = priority {
+                provides.push(("priority", Value::Num(*n)));
+            }
+            vmap(&[
+                ("ref", Value::str(eref)),
+                ("pos", Value::Num(*pos as f64)),
+                ("provides", vmap(&provides)),
+            ])
+        })
+        .collect();
+    let refs: Vec<String> = resolve_capability(&vmap(&[("name", Value::str("s"))]), &candidates)
+        .iter()
+        .map(|c| if let Value::Str(s) = c.get("ref") { s } else { "?".to_string() })
+        .collect();
+    refs.join(" ")
+}
+
+// Every step-th priority is NaN, in a list long enough for any sort. The
+// want is worked out here, NaN as 0 and then by place, and the mark is the
+// same sum in every port.
+fn long_rank(count: usize, step: usize) -> String {
+    let key = |i: usize| if 0 == i % step { 0 } else { ((i * 13) % 40) as i64 - 20 };
+    let mut want: Vec<usize> = (0..count).collect();
+    want.sort_by_key(|&i| (key(i), i));
+    let mark: usize = want.iter().enumerate().map(|(place, pos)| (place + 1) * pos).sum();
+    let names: Vec<String> = (0..count).map(|i| format!("r{}", i)).collect();
+    let given: Vec<(&str, usize, Option<f64>)> = (0..count)
+        .map(|i| (names[i].as_str(), i, Some(if 0 == i % step { f64::NAN } else { key(i) as f64 })))
+        .collect();
+    let refs: Vec<&str> = want.iter().map(|&i| names[i].as_str()).collect();
+    format!("{} {}", rank(&given) == refs.join(" "), mark)
+}
+
+// A priority JSON cannot state, so the corpus holds none of these.
+#[test]
+fn a_priority_json_cannot_state() {
+    let nan = f64::NAN;
+    let inf = f64::INFINITY;
+    let n = Some;
+
+    type Case<'a> = (&'a str, &'a str, Box<dyn Fn() -> String + 'a>);
+    let cases: Vec<Case> = vec![
+        ("NaN then -1", "b a", Box::new(|| rank(&[("a", 0, n(nan)), ("b", 1, n(-1.0))]))),
+        ("NaN then 1", "a b", Box::new(|| rank(&[("a", 0, n(nan)), ("b", 1, n(1.0))]))),
+        ("1 then NaN", "b a", Box::new(|| rank(&[("a", 0, n(1.0)), ("b", 1, n(nan))]))),
+        ("-1 then NaN", "a b", Box::new(|| rank(&[("a", 0, n(-1.0)), ("b", 1, n(nan))]))),
+        ("NaN twice", "a b", Box::new(|| rank(&[("b", 1, n(nan)), ("a", 0, n(nan))]))),
+        ("NaN and none", "a b", Box::new(|| rank(&[("b", 1, n(nan)), ("a", 0, None)]))),
+        ("none and NaN", "a b", Box::new(|| rank(&[("b", 1, None), ("a", 0, n(nan))]))),
+        (
+            "1, NaN, -1",
+            "c b a",
+            Box::new(|| rank(&[("a", 0, n(1.0)), ("b", 1, n(nan)), ("c", 2, n(-1.0))])),
+        ),
+        ("infinite then 1e308", "b a", Box::new(|| rank(&[("a", 0, n(inf)), ("b", 1, n(1e308))]))),
+        ("1e308 then infinite", "a b", Box::new(|| rank(&[("a", 0, n(1e308)), ("b", 1, n(inf))]))),
+        ("-1e308 then -infinite", "b a", Box::new(|| rank(&[("a", 0, n(-1e308)), ("b", 1, n(-inf))]))),
+        ("-infinite then -1e308", "a b", Box::new(|| rank(&[("a", 0, n(-inf)), ("b", 1, n(-1e308))]))),
+        ("infinite twice", "a b", Box::new(|| rank(&[("b", 1, n(inf)), ("a", 0, n(inf))]))),
+        ("-infinite twice", "a b", Box::new(|| rank(&[("b", 1, n(-inf)), ("a", 0, n(-inf))]))),
+        ("infinite then -infinite", "b a", Box::new(|| rank(&[("a", 0, n(inf)), ("b", 1, n(-inf))]))),
+        ("-infinite then infinite", "a b", Box::new(|| rank(&[("a", 0, n(-inf)), ("b", 1, n(inf))]))),
+        ("0 then -0", "a b", Box::new(|| rank(&[("b", 1, n(-0.0)), ("a", 0, n(0.0))]))),
+        ("-0 then 0", "a b", Box::new(|| rank(&[("b", 1, n(0.0)), ("a", 0, n(-0.0))]))),
+        (
+            "-0 among fractions",
+            "d b c a",
+            Box::new(|| rank(&[("a", 0, n(0.5)), ("b", 1, n(-0.0)), ("c", 2, n(0.0)), ("d", 3, n(-0.5))])),
+        ),
+        ("96, every third NaN", "true 250013", Box::new(|| long_rank(96, 3))),
+        ("40, every third NaN", "true 14902", Box::new(|| long_rank(40, 3))),
+        ("128, every second NaN", "true 563670", Box::new(|| long_rank(128, 2))),
+        ("200, every fifth NaN", "true 2007400", Box::new(|| long_rank(200, 5))),
+    ];
+
+    let mut failures = Vec::new();
+    for (name, want, run) in &cases {
+        let got = std::panic::catch_unwind(std::panic::AssertUnwindSafe(run))
+            .unwrap_or_else(|_| "panicked".to_string());
+        if *want != got {
+            failures.push(format!("priority: {}: got {}, want {}", name, got, want));
+        }
+    }
+    assert!(failures.is_empty(), "\n{}", failures.join("\n"));
+}

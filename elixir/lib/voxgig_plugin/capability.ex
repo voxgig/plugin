@@ -11,6 +11,7 @@ defmodule Voxgig.Plugin.Capability do
   remains.
   """
 
+  alias Voxgig.Plugin.Order
   alias Voxgig.Plugin.Types
   alias Voxgig.Plugin.Version
 
@@ -50,7 +51,8 @@ defmodule Voxgig.Plugin.Capability do
         text -> text |> Version.version_parts() |> Enum.map(&(-&1))
       end
 
-    {if(is_nil(version), do: 1, else: 0), parts, Types.get(prov, "priority") || 0,
+    # Read as a band is: what is no number is none given.
+    {if(is_nil(version), do: 1, else: 0), parts, Order.band_of(Types.get(prov, "priority")),
      Types.get(cand, "pos") || 0}
   end
 

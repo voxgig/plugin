@@ -13,6 +13,7 @@
 
 require_relative 'types'
 require_relative 'version'
+require_relative 'order'
 
 module VoxgigPlugin
   # Rank the matching live providers and return them best-first: highest
@@ -42,7 +43,8 @@ module VoxgigPlugin
     # flag is what expresses that in a sort KEY rather than a comparator.
     [version.nil? ? 1 : 0,
      version.nil? ? [0, 0, 0] : version_parts(version).map { |n| -n },
-     prov['priority'] || 0,
+     # Read as a band is: what is no number is none given.
+     band_of(prov['priority']),
      cand['pos'] || 0]
   end
 

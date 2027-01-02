@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "capability.h"
+#include "order.h"
 #include "version.h"
 
 bool capmatchvalue(Value *want, Value *got) {
@@ -97,8 +98,9 @@ static int rank(const void *pa, const void *pb) {
     if (0 != c) return c;
   }
 
-  double apri = visnum(vget(ap, "priority")) ? vasnum(vget(ap, "priority")) : 0.0;
-  double bpri = visnum(vget(bp, "priority")) ? vasnum(vget(bp, "priority")) : 0.0;
+  /* Read as a band is: what is no number is none given. */
+  double apri = orderband(vget(ap, "priority"));
+  double bpri = orderband(vget(bp, "priority"));
   if (apri != bpri) return apri < bpri ? -1 : 1;   /* LOWEST priority first */
 
   double apos = visnum(vget(a, "pos")) ? vasnum(vget(a, "pos")) : 0.0;

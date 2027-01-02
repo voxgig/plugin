@@ -10,6 +10,7 @@
 
 local T = require 'plugin.types'
 local V = require 'plugin.version'
+local O = require 'plugin.order'
 
 local M = {}
 
@@ -58,8 +59,9 @@ function M.ranks(a, b)
     end
   end
 
-  local qa = T.getv(pa, 'priority') or 0
-  local qb = T.getv(pb, 'priority') or 0
+  -- Read as a band is: what is no number is none given.
+  local qa = O.band_of(T.getv(pa, 'priority'))
+  local qb = O.band_of(T.getv(pb, 'priority'))
   if qa ~= qb then return qa < qb end
 
   return (T.getv(a, 'pos') or 0) < (T.getv(b, 'pos') or 0)

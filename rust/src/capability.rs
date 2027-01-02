@@ -1,4 +1,5 @@
 
+use crate::order::band_of;
 use crate::types::stable_sort_by;
 use crate::value::Value;
 use crate::version::{satisfiesq, version_parts};
@@ -26,7 +27,8 @@ pub fn rank_key(cand: &Value) -> (i64, Vec<i64>, f64, f64) {
     (
         if version.as_str().is_some() { 0 } else { 1 },
         parts,
-        prov.get("priority").as_num().unwrap_or(0.0),
+        // Read as a band is: what is no number is none given.
+        band_of(prov.get("priority").as_num().unwrap_or(0.0)),
         cand.get("pos").as_num().unwrap_or(0.0),
     )
 }

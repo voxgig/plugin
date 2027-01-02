@@ -42,7 +42,7 @@ module VoxgigPlugin
   #   '~2.1'   >= 2.1.0 and < 2.2.0
   def self.parse_range(range)
     unless range.is_a?(String) && !range.empty?
-      fail_with('plugin_bad_range', "invalid range: #{range}", { 'range' => range })
+      fail_with('plugin_bad_range', "invalid range: #{joined(range)}", { 'range' => range })
     end
 
     tilde = range.start_with?('~')
@@ -63,7 +63,7 @@ module VoxgigPlugin
 
   def self.parse_version(version)
     unless version.is_a?(String)
-      fail_with('plugin_bad_range', "invalid version: #{version}",
+      fail_with('plugin_bad_range', "invalid version: #{joined(version)}",
                 { 'version' => version })
     end
     m = VERSION_RE.match(version)

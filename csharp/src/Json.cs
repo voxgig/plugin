@@ -56,9 +56,10 @@ namespace Voxgig.Plugin
                 out_.Append(b ? "true" : "false");
                 return;
             }
-            if (value is double d)
+            var number = Types.NumberOf(value);
+            if (null != number)
             {
-                out_.Append(Types.NumText(d));
+                out_.Append(Types.NumText(number.Value));
                 return;
             }
             if (value is string s)

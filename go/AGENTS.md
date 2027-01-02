@@ -53,11 +53,27 @@ x`, use `v, ok := m[k]`. `config.go`'s `pick` exists for exactly this
 and should be used rather than re-derived.
 
 **JSON numbers are `float64`.** Anything decoded from a document or the
-corpus is `float64`, never `int`. `tonumber` accepts both.
+corpus is `float64`, never `int`, unless the decoder was told
+`UseNumber`, which gives a `json.Number`. `numval` is the one reader of
+a number from an `any`, and takes all of them. A `*big.Int` or a
+`*big.Float` is no number, as a BigInt is none in the canonical.
+
+**`Provided` decodes itself.** Its `UnmarshalJSON` takes `priority` as
+raw JSON, so that one that is no number is none given and not a
+decoding error. Every other field decodes as its tag says, and
+`test/provided_test.go` holds that.
 
 **`json.Marshal` escapes HTML by default.** `<` becomes `<`, which
 breaks §12 message parity against every other port. Use `marshal` /
 `compactjson` from `util.go`, which turn it off.
+
+**`json.Marshal` writes a number as Go spells it.** Negative zero is
+`-0`, NaN and an infinity are an error, and an `int64` keeps digits a
+double does not hold. `marshal` walks the maps and lists of a document
+and writes each number with `numtext`, as `JSON.stringify` does. It
+serves `compactjson` and the `MarshalJSON` of `OrderBlock`, `OrderRef`
+and `Why`; `Provided` has no `MarshalJSON`, and its `Priority` is
+`encoding/json`'s to write.
 
 **Numbers compare across their Go spellings, never across kinds.** The
 model has one number type; Go has twelve. `matchvalue` normalises them
